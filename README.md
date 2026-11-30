@@ -1,11 +1,12 @@
 # ENGF0001 Challenge 2: Bioreactor (Team 13)
 
-All the code for the bioreactor lives here:
+Code structure:
 
 ```
 eng-challenge-2/
 ├── arduino-uno/        Main controller (OrangePip Kona328, Uno clone): runs the subsystems
 ├── arduino-nano/       Arduino Nano ESP32: bridges the Uno to the MQTT broker over Wi-Fi
+├── anomaly-detection/  Nano ESP32 sketch: anomaly detection on the UCL bioreactor simulator
 ├── nodered/            Node-RED dashboard flow (setpoints + live readings)
 └── tests/              Standalone test sketches (e.g. stirring PI controller on its own)
 ```
@@ -16,8 +17,6 @@ eng-challenge-2/
                      └──── setpoints ───────┴──────────────── setpoints ◄───────────┘
 ```
 
-The Uno does all the control. The ESP32 only translates between the UART link and MQTT.
-
 ## Getting started
 
 Each sketch folder must keep the same name as its `.ino` (Arduino IDE).
@@ -26,10 +25,11 @@ Each sketch folder must keep the same name as its `.ino` (Arduino IDE).
 |---|---|---|
 | `arduino-uno/arduino-uno.ino` | Arduino Uno | none |
 | `arduino-nano/arduino-nano.ino` | Arduino Nano ESP32 (esp32 core) | PicoMQTT |
+| `anomaly-detection/anomaly-detection.ino` | Arduino Nano ESP32 (esp32 core) | PicoMQTT, ArduinoJson |
 
-### Secrets (Nano only)
+### Secrets (ESP32 sketches)
 
-Wi-Fi and MQTT credentials go in `arduino-nano/arduino_secrets.h`. Copy the `arduino-nano/arduino_secrets.example.h` file, fill in your credentials and rename it. (don't commit it pls)
+Wi-Fi and MQTT credentials go in `arduino-nano/arduino_secrets.h` (and Wi-Fi only in `anomaly-detection/arduino_secrets.h`). Copy the `arduino-nano/arduino_secrets.example.h` file, fill in your credentials and rename it. (don't commit it pls)
 
 ### Node-RED
 
@@ -222,3 +222,22 @@ void loop() {
 | pH | | | To do |
 
 The sketches in `tests/` run a subsystem on its own without the link.
+
+## Anomaly detection
+
+`anomaly-detection/` is a standalone Nano ESP32 sketch that runs against the course's bioreactor simulator rather than our own hardware.
+
+- **Source:** the simulator publishes a 1 Hz JSON summary to `bioreactor_sim/<stream>/telemetry/summary` on `engf0001.cs.ucl.ac.uk:1883`. That broker is **only reachable from the UCL network**, so the ESP32 has to be on eduroam on campus (a laptop can use the UCL VPN). We only subscribe; never publish to it.
+- **Streams:** set `TOPIC` in `anomaly-detection.ino`.
+  - `nofaults`: clean baseline.
+  - `single_fault`: temperature sensor bias. This is the stream the exercise requires.
+  - `three_faults`: temperature sensor bias, pH offset and heater faults.
+  - `variable_setpoints`: the setpoints change over time.
+- **Output:** the Serial Monitor (115200) prints one line per second with the readings, setpoints, whether the simulator says a fault is active, and what `detectAnomaly()` returned.
+- **Detection:** `Detection.h` has the `Sample` struct, and `Detection.cpp` has `detectAnomaly(sample)`, currently an empty skeleton that returns `false`. `faultActive` is the simulator's label: use it to check results, not to detect.
+
+To peek at the raw stream from a laptop on the UCL network or VPN:
+
+```bash
+mosquitto_sub -h engf0001.cs.ucl.ac.uk -i team13-laptop -t 'bioreactor_sim/single_fault/telemetry/summary'
+```
