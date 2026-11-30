@@ -1,8 +1,9 @@
 // PI motor speed controller - stirring subsystem
-// Based on the lecture appendix code (Uno/Nano version)
-// Board: OrangePip Kona328 (Uno clone)
-// Wiring: Hall sensor signal -> D2, MOSFET gate -> D10
-// Needs a 470 uF capacitor across 5V/GND and a 1N4001 diode across the motor
+// Based on the lecture appendix code (Nano ESP32 version)
+// Board: Arduino Nano ESP32
+// Wiring: Hall sensor signal -> D2, MOSFET gate -> D10 (logic-level MOSFET, 3.3 V gate)
+// Motor and sensor powered from VBUS (5V)
+// Needs a 470 uF capacitor across VBUS/GND and a 1N4001 diode across the motor
 
 #define DEBUG 0
 
@@ -30,7 +31,7 @@ static const float freqtoRPM = 60 / Npulses;
 static const float SET_MIN = 300, SET_MAX = 1000;
 
 // Pins
-static const byte encoderpin = 2, motorpin = 10;
+static const byte encoderpin = D2, motorpin = D10;
 
 // How often to print to the Serial Plotter
 static const long PRINT_INTERVAL = 100000;  // 100 ms
@@ -41,19 +42,24 @@ static long currtime, prevtime, T1, Tprint;
 static int Vmotor;
 
 // Shared with the interrupt, so volatile
-static volatile float freq;
-static volatile long pulseT, prevpulseT;
+static volatile long pulseT, pulsetimes[8], Tsens = 1e6;
 static volatile int trig;
+static volatile bool ledstate;
 
-static void freqcount();
+static void IRAM_ATTR freqcount();
 
 void stirringSetup() {
   pinMode(encoderpin, INPUT_PULLUP);
-  pinMode(13, OUTPUT);  // on-board LED, blinks once per revolution
+  pinMode(LED_BUILTIN, OUTPUT);  // on-board LED, blinks once per revolution
   attachInterrupt(digitalPinToInterrupt(encoderpin), freqcount, RISING);
 
-  TCCR1A = 0b00000011;  // 10-bit PWM on D9/D10
-  TCCR1B = 0b00000001;  // 7.8 kHz
+  // 10-bit PWM on D10, 20 kHz (ESP32 has no Uno timer registers, so use LEDC)
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(motorpin, 20000, 10);
+#else
+  ledcSetup(0, 20000, 10);  // older board package: channel 0
+  ledcAttachPin(motorpin, 0);
+#endif
 }
 
 // Runs the PI controller every 10 ms and returns the measured (smoothed) speed in RPM.
@@ -71,11 +77,12 @@ float stirringUpdate(float setpoint) {
 
     // Copy interrupt values safely
     noInterrupts();
-    if (currtime - pulseT > 100000) { freq = 0; }  // no pulses for 0.1 s -> stopped
-    float f = freq;
+    long period = Tsens;
+    long lastpulse = pulseT;
     interrupts();
 
-    measspeed = f * freqtoRPM;
+    measspeed = 7 * freqtoRPM * 1e6 / float(period);       // speed from the time of the last 7 pulses
+    if (currtime - lastpulse > 100000) { measspeed = 0; }  // no pulses for 0.1 s -> stopped
     error = setspeed - measspeed;
 
     // PI controller
@@ -83,8 +90,11 @@ float stirringUpdate(float setpoint) {
     KIinterror = constrain(KIinterror, 0, 5);          // stop integral runaway
     Vmotor = round(204 * (Kp * error + KIinterror));   // volts -> 0-1023 PWM (5 V supply)
     Vmotor = constrain(Vmotor, 0, 1023);
-    if (Vmotor == 255) { Vmotor = 256; }              // Uno 10-bit PWM bug workaround
-    analogWrite(motorpin, Vmotor);
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWrite(motorpin, Vmotor);
+#else
+    ledcWrite(0, Vmotor);
+#endif
 
     // Smoothed speed for display
     meanmeasspeed = 0.1 * measspeed + 0.9 * meanmeasspeed;
@@ -103,13 +113,15 @@ float stirringUpdate(float setpoint) {
   return meanmeasspeed;
 }
 
-// Interrupt: measures the time between sensor pulses
-static void freqcount() {
+// Interrupt: measures the time taken by the last 7 sensor pulses
+// Integers only: using floats in an ESP32 interrupt can crash the board
+static void IRAM_ATTR freqcount() {
   pulseT = micros();
-  if (abs(pulseT - prevpulseT) > Tmin) {  // ignore pulses that are too fast (noise)
-    freq = 0.75 * freq + 2.5e5 / float(pulseT - prevpulseT);  // smoothed pulse frequency (Hz)
-    prevpulseT = pulseT;
+  if (abs(pulseT - pulsetimes[0]) > Tmin) {  // ignore pulses that are too fast (noise)
+    for (int i = 7; i > 0; i--) { pulsetimes[i] = pulsetimes[i - 1]; }  // shift previous pulse times
+    pulsetimes[0] = pulseT;
+    Tsens = pulsetimes[0] - pulsetimes[7];
     trig++;
-    if (2 * trig >= Npulses) { trig = 0; digitalWrite(13, !digitalRead(13)); }
+    if (2 * trig >= Npulses) { trig = 0; ledstate = !ledstate; digitalWrite(LED_BUILTIN, ledstate); }
   }
 }

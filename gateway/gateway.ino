@@ -20,21 +20,21 @@ const unsigned long TELEMETRY_INTERVAL_MS = 2000;
 PicoMQTT::Client mqtt(
   SECRET_MQTT_HOST,
   SECRET_MQTT_PORT,
-  "team13-nano-esp32-1",   // client id: must be unique on the broker
+  "team13-gateway",   // client id: must be unique on the broker
   SECRET_MQTT_USER,
   SECRET_MQTT_PASSWORD
 );
 
 // ---------------------------------------------------------------------------
-// UART link to the Uno (Kona328) on D0 (RX) / D1 (TX), 9600 baud.
+// UART link to the controller (Nano ESP32) on D0 (RX) / D1 (TX), 9600 baud.
 // One message per line:
 //
-//   Uno  -> ESP32   NAME:value          reading, e.g. "TEMP:23.50"
-//   Uno  -> ESP32   READY               Uno booted, resend all setpoints
-//   Uno  -> ESP32   ACK:NAME:value      Uno applied a setpoint
-//   ESP32 -> Uno    SET:NAME:value      new setpoint from the dashboard
+//   controller -> gateway   NAME:value          reading, e.g. "TEMP:23.50"
+//   controller -> gateway   READY               controller booted, resend all setpoints
+//   controller -> gateway   ACK:NAME:value      controller applied a setpoint
+//   gateway -> controller   SET:NAME:value      new setpoint from the dashboard
 //
-// The Uno uses short names (TEMP/PH/STIR), MQTT uses temperature/ph/rpm.
+// The link uses short names (TEMP/PH/STIR), MQTT uses temperature/ph/rpm.
 // ---------------------------------------------------------------------------
 const long LINK_BAUD = 9600;
 const unsigned long READING_MAX_AGE_MS = 10000;   // don't publish older readings
@@ -45,8 +45,8 @@ struct Param {
   const char *linkName;   // name used on the UART link
   float target;           // NAN until the first setpoint arrives (the broker
                           // sends the retained ones right after we subscribe)
-  bool targetAcked;       // Uno confirmed it has `target`
-  float reading;          // latest reading from the Uno
+  bool targetAcked;       // controller confirmed it has `target`
+  float reading;          // latest reading from the controller
   unsigned long readingMs;
 };
 
@@ -69,20 +69,20 @@ Param *findByLink(const char *name) {
   return nullptr;
 }
 
-void sendSetpointToUno(Param &p) {
+void sendSetpointToController(Param &p) {
   if (isnan(p.target)) return;
   Serial0.printf("SET:%s:%.2f\n", p.linkName, p.target);
-  Serial.printf("[to Uno] SET:%s:%.2f\n", p.linkName, p.target);
+  Serial.printf("[to controller] SET:%s:%.2f\n", p.linkName, p.target);
 }
 
-// Handles one complete line from the Uno.
+// Handles one complete line from the controller.
 void handleLinkLine(char *line) {
-  Serial.printf("[from Uno] %s\n", line);
+  Serial.printf("[from controller] %s\n", line);
 
   if (strcmp(line, "READY") == 0) {
     for (size_t i = 0; i < PARAM_COUNT; i++) {
       params[i].targetAcked = isnan(params[i].target);
-      sendSetpointToUno(params[i]);
+      sendSetpointToController(params[i]);
     }
     return;
   }
@@ -131,13 +131,13 @@ void checkLink() {
   }
 }
 
-// Resend any setpoint the Uno hasn't confirmed yet
+// Resend any setpoint the controller hasn't confirmed yet
 void retrySetpoints() {
   static unsigned long lastRetry = 0;
   if (millis() - lastRetry < SETPOINT_RETRY_MS) return;
   lastRetry = millis();
   for (size_t i = 0; i < PARAM_COUNT; i++)
-    if (!params[i].targetAcked) sendSetpointToUno(params[i]);
+    if (!params[i].targetAcked) sendSetpointToController(params[i]);
 }
 
 
@@ -201,10 +201,10 @@ void onSetpoint(const char *topic, const char *payload) {
   }
   Serial.printf("Setpoint %s = %.2f\n", param, value);
 
-  // Forward to the Uno; retrySetpoints() resends until it ACKs
+  // Forward to the controller; retrySetpoints() resends until it ACKs
   p->target = value;
   p->targetAcked = false;
-  sendSetpointToUno(*p);
+  sendSetpointToController(*p);
 }
 
 void publishTelemetry(const char *param, float value) {
@@ -243,7 +243,7 @@ void setupMqtt() {
 
 void setup() {
   Serial.begin(115200);       // USB, for the Serial Monitor
-  Serial0.begin(LINK_BAUD);   // hardware UART to the Uno on D0 (RX) / D1 (TX)
+  Serial0.begin(LINK_BAUD);   // hardware UART to the controller on D0 (RX) / D1 (TX)
   delay(1000);
 
   connectWiFi();
@@ -260,7 +260,7 @@ void loop() {
     lastPublish = millis();
     for (size_t i = 0; i < PARAM_COUNT; i++) {
       Param &p = params[i];
-      // Skip parameters the Uno hasn't sent recently
+      // Skip parameters the controller hasn't sent recently
       if (p.readingMs == 0 || millis() - p.readingMs > READING_MAX_AGE_MS) continue;
       publishTelemetry(p.mqttName, p.reading);
     }

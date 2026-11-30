@@ -129,7 +129,7 @@
     "type": "tab",
     "label": "Bioreactor dashboard",
     "disabled": false,
-    "info": "Topics live under `bioreactor/team13/` and must match TOPIC_BASE in arduino-nano.ino."
+    "info": "Topics live under `bioreactor/team13/` and must match TOPIC_BASE in gateway/gateway.ino."
   },
   {
     "id": "c_readme",

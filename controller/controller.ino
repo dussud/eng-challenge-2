@@ -7,7 +7,7 @@ unsigned long lastReportMs = 0;
 float stirReading = NAN;
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200);  // USB, for the Serial Monitor
   UARTLinkBegin();
 
   // Subsystem setup calls go here
