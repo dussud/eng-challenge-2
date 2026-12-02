@@ -10,10 +10,10 @@
 #include "PH.h"
 
 // Pins 
-static const uint8_t PH_PIN = A0, ACID_PIN = D5, ALKALI_PIN = D6;
+static const uint8_t PH_PIN = A0, ACID_PIN = D5, ALKALI_PIN = D4;
 
 // Calibration
-static const float PH_SLOPE = 13.36, PH_OFFSET = -19.24;
+static const float PH_SLOPE = 14.899, PH_OFFSET = -23.663;
 
 // Setpoint limits (spec: pH 3-7)
 static const float SET_MIN = 3.0, SET_MAX = 7.0;
