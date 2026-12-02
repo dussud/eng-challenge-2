@@ -1,8 +1,3 @@
-// Prints the ENGF0001 bioreactor simulator stream and runs detectAnomaly() on it.
-// Board: Arduino Nano ESP32. Libraries: PicoMQTT, ArduinoJson.
-// The broker is only reachable from the UCL network (eduroam on campus).
-// Subscribe only: never publish to it.
-
 #include <WiFi.h>
 #include <PicoMQTT.h>
 #include <ArduinoJson.h>
@@ -13,6 +8,15 @@
 const char *TOPIC = "bioreactor_sim/single_fault/telemetry/summary";
 
 PicoMQTT::Client mqtt("engf0001.cs.ucl.ac.uk", 1883, "team13-anomaly-esp32");
+
+// Score against the simulator's labels, second by second
+unsigned long tp = 0, fp = 0, fn = 0, tn = 0;
+
+void score(const Sample &s, bool flagged) {
+  if (!s.labelled) return;   // unlabelled stream: nothing to compare with
+  if (s.faultActive) flagged ? tp++ : fn++;
+  else               flagged ? fp++ : tn++;
+}
 
 // Called once per second with the simulator's summary
 void onSummary(const char *topic, const char *payload) {
@@ -26,12 +30,24 @@ void onSummary(const char *topic, const char *payload) {
   s.setTemperature = doc["setpoints"]["temperature_C"];
   s.setPh          = doc["setpoints"]["pH"];
   s.setRpm         = doc["setpoints"]["rpm"];
+  s.heaterPwm      = doc["actuators_avg"]["heater_pwm"];
+  s.acidPwm        = doc["actuators_avg"]["acid_pwm"];
+  s.basePwm        = doc["actuators_avg"]["base_pwm"];
+  s.motorPwm       = doc["actuators_avg"]["motor_pwm"];
+  s.labelled       = doc["faults"].is<JsonObject>();
   s.faultActive    = doc["faults"]["last_active"].size() > 0;
 
-  Serial.printf("T %.2f (set %.1f)  pH %.2f (set %.1f)  rpm %.0f (set %.0f)  fault: %s  detected: %s\n",
+  Detection d = detectAnomaly(s);
+  score(s, d.any());
+
+  Serial.printf("T %.2f (set %.1f)  pH %.2f (set %.1f)  rpm %.0f (set %.0f)  "
+                "z: T %.1f pH %.1f rpm %.1f  alarm:%s%s%s%s  fault: %s\n",
                 s.temperature, s.setTemperature, s.ph, s.setPh, s.rpm, s.setRpm,
-                s.faultActive ? "yes" : "no",
-                detectAnomaly(s) ? "yes" : "no");
+                d.tempScore, d.phScore, d.stirScore,
+                d.temperature ? " TEMP" : "", d.ph ? " PH" : "", d.stirring ? " STIR" : "",
+                d.any() ? "" : " -",
+                !s.labelled ? "unknown" : s.faultActive ? "yes" : "no");
+  if (s.labelled) Serial.printf("  TP %lu  FP %lu  FN %lu  TN %lu\n", tp, fp, fn, tn);
 }
 
 void setup() {

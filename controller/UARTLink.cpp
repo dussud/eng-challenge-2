@@ -1,11 +1,10 @@
 #include "UARTLink.h"
-#include <SoftwareSerial.h>
 
-static const uint8_t LINK_RX_PIN = 7;  // to ESP32 D1 (TX). Not D2: that is the stirring interrupt
-static const uint8_t LINK_TX_PIN = 3;  // to ESP32 D0 (RX) via divider
+// Hardware UART on D0 (RX) / D1 (TX), wired crossed to the gateway's D1 / D0.
+// Serial (USB) stays free for the Serial Monitor.
 static const long LINK_BAUD = 9600;
 
-static SoftwareSerial link(LINK_RX_PIN, LINK_TX_PIN);
+static HardwareSerial &uart = Serial0;
 
 struct Setpoint {
   const char *name;
@@ -27,9 +26,9 @@ static Setpoint *findSetpoint(const char *name) {
 }
 
 void UARTLinkBegin() {
-  link.begin(LINK_BAUD);
-  // Ask the ESP32 for the current setpoints (in case it booted first)
-  link.println("READY");
+  uart.begin(LINK_BAUD);
+  // Ask the gateway for the current setpoints (in case it booted first)
+  uart.println("READY");
   Serial.println("[sent] READY");
 }
 
@@ -39,8 +38,8 @@ float getSetpoint(const char *name) {
 }
 
 static void printName(const char *name) {
-  link.print(name);
-  link.print(':');
+  uart.print(name);
+  uart.print(':');
   Serial.print("[sent] ");
   Serial.print(name);
   Serial.print(':');
@@ -52,25 +51,25 @@ void sendReading(const char *name, int value) {
 
 void sendReading(const char *name, long value) {
   printName(name);
-  link.println(value);
+  uart.println(value);
   Serial.println(value);
 }
 
 void sendReading(const char *name, unsigned long value) {
   printName(name);
-  link.println(value);
+  uart.println(value);
   Serial.println(value);
 }
 
 void sendReading(const char *name, float value) {
   printName(name);
-  link.println(value);
+  uart.println(value);
   Serial.println(value);
 }
 
 // Handles "SET:NAME:value". Anything else is just printed.
 static void handleLine(char *line) {
-  Serial.print("[ESP32] ");
+  Serial.print("[gateway] ");
   Serial.println(line);
 
   if (strncmp(line, "SET:", 4) != 0) return;
@@ -95,11 +94,11 @@ static void handleLine(char *line) {
   }
   sp->value = value;
 
-  // Confirm so the ESP32 stops resending it
-  link.print("ACK:");
-  link.print(name);
-  link.print(':');
-  link.println(value);
+  // Confirm so the gateway stops resending it
+  uart.print("ACK:");
+  uart.print(name);
+  uart.print(':');
+  uart.println(value);
   Serial.print("[sent] ACK:");
   Serial.print(name);
   Serial.print(':');
@@ -110,8 +109,8 @@ void UARTLinkCheckIncoming() {
   static char buffer[64];
   static uint8_t len = 0;
 
-  while (link.available()) {
-    char c = link.read();
+  while (uart.available()) {
+    char c = uart.read();
     if (c == '\r') continue;
 
     if (c == '\n') {

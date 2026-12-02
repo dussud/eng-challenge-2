@@ -4,12 +4,12 @@
 #include <Arduino.h>
 
 // ---------------------------------------------------------------------------
-// Uno <-> Nano ESP32 link protocol (one message per line, 9600 baud)
+// Controller <-> gateway link protocol (one message per line, 9600 baud)
 //
-//   Uno  -> Nano   NAME:value          reading, e.g. "TEMP:23.50"
-//   Uno  -> Nano   READY               sent at boot, asks for all setpoints
-//   Uno  -> Nano   ACK:NAME:value      confirms a setpoint was applied
-//   Nano -> Uno    SET:NAME:value      new setpoint, e.g. "SET:TEMP:30.00"
+//   controller -> gateway   NAME:value          reading, e.g. "TEMP:23.50"
+//   controller -> gateway   READY               sent at boot, asks for all setpoints
+//   controller -> gateway   ACK:NAME:value      confirms a setpoint was applied
+//   gateway -> controller   SET:NAME:value      new setpoint, e.g. "SET:TEMP:30.00"
 //
 // NAME is one of TEMP / PH / STIR.
 // ---------------------------------------------------------------------------
@@ -17,10 +17,10 @@
 // Call once in setup(), after Serial.begin().
 void UARTLinkBegin();
 
-// Call every loop(): reads setpoints sent by the ESP32.
+// Call every loop(): reads setpoints sent by the gateway.
 void UARTLinkCheckIncoming();
 
-// Send one reading to the ESP32 as "NAME:value\n".
+// Send one reading to the gateway as "NAME:value\n".
 void sendReading(const char *name, int value);
 void sendReading(const char *name, long value);
 void sendReading(const char *name, unsigned long value);
