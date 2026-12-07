@@ -29,6 +29,29 @@ Each sketch folder must keep the same name as its `.ino` (Arduino IDE).
 
 Both use the Arduino Nano ESP32 board package with the default **"Pin numbering: By Arduino pin"** setting, so always write pins as `D2`, `A0`, etc.
 
+### Flashing and changing setpoints from PowerShell
+
+Needs the Arduino IDE 2 with "Arduino ESP32 Boards" installed; the scripts use the arduino-cli that comes with it. From the repo folder, with the Serial Monitor closed:
+
+```powershell
+.	oolslash.ps1 -Console
+```
+
+This compiles `controller/`, uploads it to the Nano ESP32 it finds over USB, and opens the setpoint console. Keys act straight away, with no Enter:
+
+| Key | Action |
+|---|---|
+| Up / Down | pH setpoint +0.1 / −0.1 |
+| Right / Left | stirring setpoint +50 / −50 RPM |
+| `q` / `a` | temperature setpoint +0.5 / −0.5 °C |
+| `p` / `r` / `t` | type an exact pH / RPM / temperature (`0` RPM stops the motor) |
+| `x` | stop everything |
+| Esc | quit the console (the board keeps its setpoints) |
+
+The bottom line shows the setpoints and readings, updated every second. To reconnect later without flashing, run `.	ools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.
+
+Switch subsystems on or off with `STIRRING_ENABLED`, `HEATING_ENABLED` and `PH_ENABLED` at the top of `controller/controller.ino`. A switched-off subsystem keeps its output pins low.
+
 ### Secrets (gateway only)
 
 Wi-Fi and MQTT credentials go in `gateway/arduino_secrets.h`. Copy the `gateway/arduino_secrets.example.h` file, fill in your credentials and rename it. (don't commit it pls)
