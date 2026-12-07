@@ -1,12 +1,13 @@
 # Thermistor logger
 
-The thermistor reading doesn't match the reference thermometer. This sketch records the raw data we need to find out why and to fix it with a filter or a calibration model. It uses the same pins (thermistor A5, heater D9), resistor values and beta equation as `controller/Heating.cpp`, so `temp_c` is the reading the controller works with.
+The thermistor reading doesn't match the reference thermometer. This sketch records the raw data we need to find out why and to fix it with a filter or a calibration model. It's set up for the heating test board (thermistor between 3V3 and A5, 10k from A5 to GND, heater on D6, 20 kHz PWM) and uses the same beta equation as `controller/Heating.cpp`, so `temp_c` is the reading the controller works with.
 
 ## Running it
 
 1. Open `thermistor_logger.ino` in the Arduino IDE, select **Arduino Nano ESP32** and the port, and upload.
 2. Measure the board's 3V3 pin with a multimeter. If it isn't 3300 mV, put the real value in `VSUPPLY_MV` and upload again.
-3. Record the output in one of two ways:
+3. Hold the thermistor between your fingers for a few seconds: `temp_c` should go up. If it goes down, the thermistor and resistor are the other way round from the test board, so set `NTC_ON_TOP` to `false`.
+4. Record the output in one of two ways:
    - **Python (recommended):** close the Serial Monitor, then in PowerShell:
      ```powershell
      python -m pip install pyserial
@@ -20,7 +21,7 @@ The commands and every column are listed at the top of the sketch. The ones you'
 | Command | What it does |
 |---|---|
 | `r 31.2` | records that the thermometer reads 31.2 °C |
-| `h 30` | heater at a fixed 30 % (max 60 %) |
+| `h 30` | heater at a fixed 30 % (max 62.5 %, which is 30 W) |
 | `s 30` | heater on/off around 30 °C, like the controller |
 | `off` | heater off |
 | `p 200` | one row every 200 ms |

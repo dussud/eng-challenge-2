@@ -219,7 +219,7 @@ void loop() {
 | Subsystem | Files | Pins | Status |
 |---|---|---|---|
 | Stirring (PI speed control) | `controller/Stirring.*` | Hall sensor D2, motor MOSFET gate D10 (20 kHz PWM, 5 V motor) | Integrated; PI runs every 10 ms, setpoint clamped to 300–1000 RPM (0 = stop) |
-| Heating (on/off with ±0.5 °C hysteresis) | `controller/Heating.*` | Thermistor divider A5 (on 3V3), heater MOSFET gate D9 (1 kHz PWM, 12 V heater) | Integrated, being tested; setpoint clamped to 25–35 °C, heater forced off above 40 °C or on a sensor fault |
+| Heating (on/off with ±0.5 °C hysteresis) | `controller/Heating.*` | Thermistor A5 (3V3 – NTC – A5 – 10k – GND), heater MOSFET gate D9 (20 kHz PWM, 12 V heater, capped at 30 W) | Integrated, being calibrated (see `tests/thermistor_logger`); setpoint clamped to 25–35 °C. The heater is forced off above 40 °C or on a sensor fault, and is locked off if it runs for 10 min without the temperature rising |
 | pH (acid/alkali dosing) | `controller/PH.*` | Probe Po A0 (board on 5 V), pump 1 (acid) D5, pump 2 (alkali) D6 (6 V pumps) | Integrated, being tested; setpoint clamped to pH 3–7, pumps off on a sensor fault or when dosing stops working |
 | Keyboard console | `controller/Console.*` | USB only | Bench testing without the dashboard, see below |
 

@@ -3,16 +3,20 @@
   Board: Arduino Nano ESP32. Tools > Pin numbering: "By Arduino pin" (the default).
 
   Logs the thermistor as CSV so we can compare it with a reference thermometer and build a
-  filter or a calibration model. Pins, divider maths and heater limits are the same as
-  controller/Heating.cpp, so temp_c is exactly what the controller sees before any filtering.
+  filter or a calibration model. Wiring and heater PWM match the heating team's test board;
+  the divider maths and limits match controller/Heating.cpp, so temp_c is exactly what the
+  controller would see before any filtering.
 
-  WIRING (same as the controller)
-    3V3 -- 10k fixed resistor -- A5 -- 10k NTC thermistor -- GND     (3V3, NOT 5V)
-    D9  -> heater MOSFET gate. Heater on the 12 V supply, GND shared with the board.
+  WIRING (heating team's test board)
+    3V3 -- 10k NTC thermistor -- A5 -- 10k fixed resistor -- GND     (3V3, NOT 5V)
+    D6  -> heater MOSFET gate. Heater on the 12 V supply, GND shared with the board.
+  Different board? Change HEATER_PIN, and set NTC_ON_TOP to false if the thermistor is the
+  part between A5 and GND. Quick check: hold the thermistor in your fingers. With NTC_ON_TOP
+  true, mv should go UP and temp_c should go up. If temp_c goes down, flip NTC_ON_TOP.
 
   SERIAL MONITOR: 115200 baud. Type a command and press Enter.
     r 31.2     the reference thermometer reads 31.2 C (type this every time you read it)
-    h 30       heater at a fixed 30 % power (0-60), no feedback. For step responses.
+    h 30       heater at a fixed 30 % power (0-62.5), no feedback. For step responses.
     s 30       heater on/off around 30 C (+-0.5 C), the same as the controller (25-35 C)
     off        heater off
     p 500      one row every 500 ms (50-10000)
@@ -43,10 +47,11 @@
 #include <Arduino.h>
 
 // Pins
-const uint8_t THERMISTOR_PIN = A5, HEATER_PIN = D9;
+const uint8_t THERMISTOR_PIN = A5, HEATER_PIN = D6;  // test board; D9 on the full controller
 
 // Thermistor model (same values as the controller)
-const float R_FIXED = 10000;              // fixed resistor, 3V3 to A5
+const bool NTC_ON_TOP = true;             // true: NTC between 3V3 and A5 (warmer = higher voltage)
+const float R_FIXED = 10000;              // fixed resistor
 const float R0 = 10000, T0_C = 25;        // NTC resistance at T0
 const float BETA = 4220;
 const float VSUPPLY_MV = 3300;            // CHECK: measure the 3V3 pin with a multimeter
@@ -56,8 +61,8 @@ const float FAULT_LOW_MV = 100, FAULT_HIGH_MV = 3000;  // outside this = shorted
 const float CUTOFF_C = 40;
 const float HYSTERESIS_C = 0.5;
 const float SET_MIN_C = 25, SET_MAX_C = 35;
-const float MAX_PCT = 60;                 // 12 V on 3 ohm is 48 W; 60 % keeps it near 30 W
-const uint32_t HEATER_FREQ_HZ = 1000;
+const float MAX_PCT = 62.5;               // 12 V on 3 ohm is 48 W; 62.5 % (duty 639) = 30 W
+const uint32_t HEATER_FREQ_HZ = 20000;    // as on the test board
 const uint8_t HEATER_BITS = 10;
 const uint8_t HEATER_CHANNEL = 2;         // older board package only
 
@@ -82,7 +87,7 @@ unsigned long lastRowMs = 0, lastControlMs = 0;
 // ---------------------------------------------------------------------------------------
 
 void writeHeaterPct(float pct) {
-  uint32_t duty = (uint32_t)(pct / 100.0f * ((1 << HEATER_BITS) - 1) + 0.5f);  // 60 % = 614
+  uint32_t duty = (uint32_t)(pct / 100.0f * ((1 << HEATER_BITS) - 1) + 0.5f);  // 62.5 % = 639
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(HEATER_PIN, duty);
 #else
@@ -92,10 +97,10 @@ void writeHeaterPct(float pct) {
 
 bool mvInRange(float mv) { return mv >= FAULT_LOW_MV && mv <= FAULT_HIGH_MV; }
 
-// Divider: 3V3 - R_FIXED - A5 - NTC - GND, so R_ntc = R_FIXED * V / (Vsupply - V)
 float resistanceFromMv(float mv) {
   if (!mvInRange(mv)) return NAN;
-  return R_FIXED * mv / (VSUPPLY_MV - mv);
+  return NTC_ON_TOP ? R_FIXED * (VSUPPLY_MV - mv) / mv    // 3V3 - NTC - A5 - R_FIXED - GND
+                    : R_FIXED * mv / (VSUPPLY_MV - mv);   // 3V3 - R_FIXED - A5 - NTC - GND
 }
 
 float tempFromMv(float mv) {
@@ -124,14 +129,15 @@ void printHeader() {
 }
 
 void printHelp() {
-  Serial.println("# THERMISTOR LOGGER  (A5 thermistor, D9 heater)");
-  Serial.println("# r 31.2  reference thermometer reading  | h 30  fixed heater % (0-60)");
+  Serial.println("# THERMISTOR LOGGER  (A5 thermistor, D6 heater)");
+  Serial.println("# r 31.2  reference thermometer reading  | h 30  fixed heater % (0-62.5)");
   Serial.println("# s 30    on/off around 30 C (25-35)       | off   heater off");
   Serial.println("# p 500   row period in ms (50-10000)      | quiet on/off  pause heater while sampling");
   Serial.println("# hdr     print the CSV header             | ?     this help");
   Serial.print("# settings: VSUPPLY_MV="); Serial.print(VSUPPLY_MV, 0);
   Serial.print(" R_FIXED="); Serial.print(R_FIXED, 0);
   Serial.print(" R0="); Serial.print(R0, 0);
+  Serial.print(" NTC_ON_TOP="); Serial.print(NTC_ON_TOP ? 1 : 0);
   Serial.print(" BETA="); Serial.print(BETA, 0);
   Serial.print(" BURST="); Serial.print(BURST);
   Serial.print(" period_ms="); Serial.println(periodMs);
@@ -174,7 +180,7 @@ void logRow() {
   bool paused = quiet && heaterPct > 0;
   if (paused) {
     writeHeaterPct(0);
-    delayMicroseconds(1500);  // the new duty starts at the next 1 ms PWM cycle
+    delayMicroseconds(1000);  // let the MOSFET switch off and the line settle
   }
 
   uint32_t rawSum = 0;
