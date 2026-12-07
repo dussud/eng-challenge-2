@@ -28,7 +28,7 @@ except ImportError:
     sys.exit("numpy is missing. Run:  python -m pip install numpy")
 
 T0_C = 25.0
-STEADY_C_PER_MIN = 0.1     # a reference point counts as steady below this rate of change
+STEADY_C_PER_MIN = 0.2     # steady below this rate of change (warm water cooling slowly still counts)
 WINDOW_S = 5.0             # average the thermistor over +-5 s around each reference reading
 SLOPE_WINDOW_S = 30.0      # rate of change measured over +-30 s
 
