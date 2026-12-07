@@ -37,6 +37,11 @@ float getSetpoint(const char *name) {
   return sp ? sp->value : NAN;
 }
 
+void setSetpoint(const char *name, float value) {
+  Setpoint *sp = findSetpoint(name);
+  if (sp) sp->value = value;
+}
+
 static void printName(const char *name) {
   uart.print(name);
   uart.print(':');

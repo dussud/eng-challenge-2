@@ -30,4 +30,8 @@ void sendReading(const char *name, float value);
 // Returns NAN until the first setpoint arrives; check with isnan().
 float getSetpoint(const char *name);
 
+// Overrides a setpoint locally (used by the USB console for testing). NAN clears it.
+// The dashboard's next SET for that name replaces it again.
+void setSetpoint(const char *name, float value);
+
 #endif

@@ -10,7 +10,7 @@
 #include "PH.h"
 
 // Pins 
-static const uint8_t PH_PIN = A0, ACID_PIN = D5, ALKALI_PIN = D4;
+static const uint8_t PH_PIN = A0, ACID_PIN = D5, ALKALI_PIN = D6;  // pump 1 = acid, pump 2 = alkali
 
 // Calibration
 static const float PH_SLOPE = 14.899, PH_OFFSET = -23.663;
