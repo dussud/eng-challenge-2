@@ -34,7 +34,7 @@ Both use the Arduino Nano ESP32 board package with the default **"Pin numbering:
 Needs the Arduino IDE 2 with "Arduino ESP32 Boards" installed; the scripts use the arduino-cli that comes with it. From the repo folder, with the Serial Monitor closed:
 
 ```powershell
-.	oolslash.ps1 -Console
+.\tools\flash.ps1 -Console
 ```
 
 This compiles `controller/`, uploads it to the Nano ESP32 it finds over USB, and opens the setpoint console. Keys act straight away, with no Enter:
@@ -48,7 +48,7 @@ This compiles `controller/`, uploads it to the Nano ESP32 it finds over USB, and
 | `x` | stop everything |
 | Esc | quit the console (the board keeps its setpoints) |
 
-The bottom line shows the setpoints and readings, updated every second. To reconnect later without flashing, run `.	ools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.
+The bottom line shows the setpoints and readings, updated every second. To reconnect later without flashing, run `.\tools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.
 
 Switch subsystems on or off with `STIRRING_ENABLED`, `HEATING_ENABLED` and `PH_ENABLED` at the top of `controller/controller.ino`. A switched-off subsystem keeps its output pins low.
 
