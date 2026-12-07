@@ -29,10 +29,32 @@ void holdLow(uint8_t pin) {
   digitalWrite(pin, LOW);
 }
 
+// Why the board last restarted. A brownout means the supply voltage dipped, usually because a
+// motor or pump on the same supply started; a crash or watchdog means a bug in the code.
+void printResetReason() {
+  Serial.print("Reset reason: ");
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  Serial.println("power on (plugged in)"); break;
+    case ESP_RST_SW:       Serial.println("software restart (e.g. after an upload)"); break;
+    case ESP_RST_EXT:      Serial.println("reset button"); break;
+    case ESP_RST_BROWNOUT: Serial.println("BROWNOUT: the supply voltage dipped. Is the motor or a pump "
+                                          "powered from the board's USB 5 V?"); break;
+    case ESP_RST_PANIC:    Serial.println("CRASH (panic) in the code"); break;
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      Serial.println("WATCHDOG: the code got stuck"); break;
+    default:               Serial.print("other (code "); Serial.print((int)esp_reset_reason()); Serial.println(")"); break;
+  }
+}
+
 void setup() {
+  // Outputs off first, so nothing twitches while we wait for the laptop
+  holdLow(D10); holdLow(D9); holdLow(D5); holdLow(D6);
+
   Serial.begin(115200);  // USB, for the Serial Monitor / tools/console.ps1
   unsigned long t0 = millis();
-  while (!Serial && millis() - t0 < 2000) {}  // give the laptop 2 s to open the port
+  while (!Serial && millis() - t0 < 3000) {}  // give the laptop 3 s to (re)open the port
+  printResetReason();
 
   UARTLinkBegin();
 

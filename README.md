@@ -48,7 +48,7 @@ This compiles `controller/`, uploads it to the Nano ESP32 it finds over USB, and
 | `x` | stop everything |
 | Esc | quit the console (the board keeps its setpoints) |
 
-The bottom line shows the setpoints and readings, updated every second. To reconnect later without flashing, run `.\tools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.
+The bottom line shows the setpoints and readings, updated every second. If the board restarts (or the cable is pulled), the console waits and reconnects by itself, and the board prints why it restarted, e.g. `Reset reason: BROWNOUT`. A restart clears every setpoint. To reconnect later without flashing, run `.\tools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.
 
 Switch subsystems on or off with `STIRRING_ENABLED`, `HEATING_ENABLED` and `PH_ENABLED` at the top of `controller/controller.ino`. A switched-off subsystem keeps its output pins low.
 
