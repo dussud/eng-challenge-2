@@ -44,7 +44,11 @@ static int Vmotor;
 // Shared with the interrupt, so volatile
 static volatile long pulseT, pulsetimes[8], Tsens = 1e6;
 static volatile int trig;
-static volatile bool ledstate;
+static bool ledstate;
+
+// The LED toggles every half revolution, i.e. blinks once per revolution. An int, because the
+// interrupt must not touch floats: on the ESP32 that crashes the board (it did, via Npulses).
+static const int PULSES_PER_BLINK = 35;  // Npulses / 2
 
 static void IRAM_ATTR freqcount();
 
@@ -79,7 +83,12 @@ float stirringUpdate(float setpoint) {
     noInterrupts();
     long period = Tsens;
     long lastpulse = pulseT;
+    bool blink = trig >= PULSES_PER_BLINK;
+    if (blink) trig -= PULSES_PER_BLINK;
     interrupts();
+
+    // Blink the on-board LED once per revolution (here, not in the interrupt)
+    if (blink) { ledstate = !ledstate; digitalWrite(LED_BUILTIN, ledstate); }
 
     measspeed = 7 * freqtoRPM * 1e6 / float(period);       // speed from the time of the last 7 pulses
     if (currtime - lastpulse > 100000) { measspeed = 0; }  // no pulses for 0.1 s -> stopped
@@ -114,14 +123,14 @@ float stirringUpdate(float setpoint) {
 }
 
 // Interrupt: measures the time taken by the last 7 sensor pulses
-// Integers only: using floats in an ESP32 interrupt can crash the board
+// Integers only, and no Arduino calls except micros(): floats in an ESP32 interrupt crash
+// the board ("CRASH (panic)"), and digitalWrite isn't safe to call from here.
 static void IRAM_ATTR freqcount() {
   pulseT = micros();
   if (abs(pulseT - pulsetimes[0]) > Tmin) {  // ignore pulses that are too fast (noise)
     for (int i = 7; i > 0; i--) { pulsetimes[i] = pulsetimes[i - 1]; }  // shift previous pulse times
     pulsetimes[0] = pulseT;
     Tsens = pulsetimes[0] - pulsetimes[7];
-    trig++;
-    if (2 * trig >= Npulses) { trig = 0; ledstate = !ledstate; digitalWrite(LED_BUILTIN, ledstate); }
+    if (trig < 1000) trig++;                  // counted down in stirringUpdate() for the LED
   }
 }

@@ -23,6 +23,12 @@ float stirReading = NAN;
 float tempReading = NAN;
 float phReading = NAN;
 
+// Which part of loop() is running, kept in memory that survives a crash reset, so after a
+// CRASH the board can say where it was. (A crash inside an interrupt shows whichever step
+// the interrupt happened to land in.)
+RTC_NOINIT_ATTR uint32_t loopStep;
+const char *const STEP_NAMES[] = {"?", "link", "stirring", "heating", "pH", "console", "reporting"};
+
 // Keeps the outputs of a switched-off subsystem off
 void holdLow(uint8_t pin) {
   pinMode(pin, OUTPUT);
@@ -39,7 +45,10 @@ void printResetReason() {
     case ESP_RST_EXT:      Serial.println("reset button"); break;
     case ESP_RST_BROWNOUT: Serial.println("BROWNOUT: the supply voltage dipped. Is the motor or a pump "
                                           "powered from the board's USB 5 V?"); break;
-    case ESP_RST_PANIC:    Serial.println("CRASH (panic) in the code"); break;
+    case ESP_RST_PANIC:
+      Serial.print("CRASH (panic) in the code, during: ");
+      Serial.println(loopStep < 7 ? STEP_NAMES[loopStep] : "?");
+      break;
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
     case ESP_RST_WDT:      Serial.println("WATCHDOG: the code got stuck"); break;
@@ -55,6 +64,7 @@ void setup() {
   unsigned long t0 = millis();
   while (!Serial && millis() - t0 < 3000) {}  // give the laptop 3 s to (re)open the port
   printResetReason();
+  loopStep = 0;
 
   UARTLinkBegin();
 
@@ -73,14 +83,15 @@ void setup() {
 }
 
 void loop() {
-  UARTLinkCheckIncoming();
+  loopStep = 1; UARTLinkCheckIncoming();
 
-  if (STIRRING_ENABLED) stirReading = stirringUpdate(getSetpoint("STIR"));
-  if (HEATING_ENABLED)  tempReading = heatingUpdate(getSetpoint("TEMP"));
-  if (PH_ENABLED)       phReading   = phUpdate(getSetpoint("PH"));
+  loopStep = 2; if (STIRRING_ENABLED) stirReading = stirringUpdate(getSetpoint("STIR"));
+  loopStep = 3; if (HEATING_ENABLED)  tempReading = heatingUpdate(getSetpoint("TEMP"));
+  loopStep = 4; if (PH_ENABLED)       phReading   = phUpdate(getSetpoint("PH"));
 
-  consoleUpdate(tempReading, phReading, stirReading);
+  loopStep = 5; consoleUpdate(tempReading, phReading, stirReading);
 
+  loopStep = 6;
   if (millis() - lastReportMs >= REPORT_INTERVAL_MS) {
     lastReportMs = millis();
     if (!isnan(stirReading)) sendReading("STIR", (int)round(stirReading));
