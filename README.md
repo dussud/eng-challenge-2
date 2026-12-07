@@ -121,7 +121,7 @@ The main loop keeps the value each update returns and sends the latest one every
 ### Rules
 
 1. Use the subsystem names `TEMP` / `PH` / `STIR` in the main loop.
-2. Pins **D0 and D1** are the link. **D2** (Hall sensor) and **D10** (motor PWM) are used by stirring.
+2. Pins **D0 and D1** are the link. The pins in the Subsystems table below are taken; use a free one for anything new.
 3. Don't use `Serial0` yourself; it is the link.
 4. **Everything is 3.3 V.** Never put more than 3.3 V on any pin: a sensor with a 5 V output needs a voltage divider. MOSFETs must be logic-level (fully on at 3.3 V gate drive).
 5. `analogRead()` returns **0–4095** (12-bit) for **0–3.3 V**, not 0–1023 for 0–5 V like the Uno. Convert with `analogRead(pin) * (3.3 / 4095)`. The ESP32 ADC is non-linear near 0 V and 3.3 V; `analogReadMilliVolts(pin)` gives a calibrated reading.
@@ -218,8 +218,33 @@ void loop() {
 
 | Subsystem | Files | Pins | Status |
 |---|---|---|---|
-| Stirring (PI speed control) | `controller/Stirring.*` | Hall sensor D2, MOSFET gate D10 (20 kHz PWM) | Integrated; PI runs every 10 ms, setpoint clamped to 300–1000 RPM (0 = stop) |
-| Heating | | | To do |
-| pH | | | To do |
+| Stirring (PI speed control) | `controller/Stirring.*` | Hall sensor D2, motor MOSFET gate D10 (20 kHz PWM, 5 V motor) | Integrated; PI runs every 10 ms, setpoint clamped to 300–1000 RPM (0 = stop) |
+| Heating (on/off with ±0.5 °C hysteresis) | `controller/Heating.*` | Thermistor divider A5 (on 3V3), heater MOSFET gate D9 (1 kHz PWM, 12 V heater) | Integrated, being tested; setpoint clamped to 25–35 °C, heater forced off above 40 °C or on a sensor fault |
+| pH (acid/alkali dosing) | `controller/PH.*` | Probe Po A0 (board on 5 V), pump 1 (acid) D5, pump 2 (alkali) D6 (6 V pumps) | Integrated, being tested; setpoint clamped to pH 3–7, pumps off on a sensor fault or when dosing stops working |
+| Keyboard console | `controller/Console.*` | USB only | Bench testing without the dashboard, see below |
+
+### Voltage warnings
+
+- **D2 (Hall sensor):** the sensor can be powered from 5 V only if its output is open-collector and pulled up to **3.3 V**. `Stirring.cpp` turns on the ESP32's internal pull-up, so don't add an external pull-up to 5 V.
+- **A0 (pH probe):** the probe board runs on 5 V, but its Po output must stay below 3.3 V. Check it with a multimeter before connecting it (around 2 V is normal in the pH 4–7 range).
+- **A5 (thermistor):** the divider must be fed from **3V3**, not 5V.
+
+### Keyboard console (USB Serial Monitor)
+
+With the controller plugged in over USB, open the Serial Monitor at **115200** baud. A status line prints every second:
+
+```
+TEMP set 30.0 now 24.3 C | PH set 5.00 now 6.85 | RPM set -- now 0
+```
+
+| Key | Action |
+|---|---|
+| `q` / `a` | temperature setpoint +0.5 / −0.5 °C |
+| `w` / `s` | pH setpoint +0.1 / −0.1 |
+| `e` / `d` | stirring setpoint +50 / −50 RPM |
+| `x` | clear every setpoint (heater, pumps and motor off) |
+| `?` | help |
+
+You can also type an exact value: `temp 32`, `ph 5.5`, `rpm 800`. In the Arduino IDE Serial Monitor press Enter after each key. `--` means no setpoint yet, so that subsystem stays off. A setpoint set here is overwritten by the next one from the dashboard.
 
 The sketches in `tests/` run a subsystem on its own without the link.
