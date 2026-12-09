@@ -5,7 +5,7 @@ All the code for the bioreactor lives here:
 ```
 eng-challenge-2/
 ├── controller/         Arduino Nano ESP32 #1: runs the subsystems (stirring, heating, pH)
-├── gateway/            Arduino Nano ESP32 #2: bridges the controller to the MQTT broker over Wi-Fi
+├── gateway/            Gateway board (LilyGO ESP32 for now, later Nano ESP32 #2): bridges the controller to MQTT over Wi-Fi
 ├── nodered/            Node-RED dashboard flow (setpoints + live readings)
 └── tests/              Standalone test sketches (e.g. stirring PI controller on its own)
 ```
@@ -16,7 +16,7 @@ eng-challenge-2/
                     └──── setpoints ────┴────────────── setpoints ◄───────────┘
 ```
 
-Both boards are Arduino Nano ESP32s. The controller does all the control and has no Wi-Fi code; the gateway only translates between the UART link and MQTT.
+The controller is an Arduino Nano ESP32. The gateway is a LilyGO ESP32 board for now, because the second Nano is on the temperature test rig; `GATEWAY_IS_LILYGO` at the top of `gateway/gateway.ino` switches it back to a Nano. The controller does all the control and has no Wi-Fi code; the gateway only translates between the UART link and MQTT.
 
 ## Getting started
 
@@ -25,9 +25,9 @@ Each sketch folder must keep the same name as its `.ino` (Arduino IDE).
 | Sketch | Board (Arduino IDE) | Libraries |
 |---|---|---|
 | `controller/controller.ino` | Arduino Nano ESP32 | none |
-| `gateway/gateway.ino` | Arduino Nano ESP32 | PicoMQTT |
+| `gateway/gateway.ino` | your LilyGO model (needs the Espressif "esp32" board package), or Arduino Nano ESP32 | PicoMQTT |
 
-Both use the Arduino Nano ESP32 board package with the default **"Pin numbering: By Arduino pin"** setting, so always write pins as `D2`, `A0`, etc.
+The controller uses the Arduino Nano ESP32 board package with the default **"Pin numbering: By Arduino pin"** setting, so always write its pins as `D2`, `A0`, etc. The LilyGO uses plain GPIO numbers (`12`, `13`).
 
 ### Flashing and changing setpoints from PowerShell
 
@@ -64,17 +64,17 @@ Import `nodered/bioreactor-flow.json` (Menu → Import), set the MQTT broker nod
 
 Both boards run at 3.3 V, so the wires go straight across (no voltage divider).
 
-| Controller | Gateway | Notes |
+| Controller (Nano ESP32) | Gateway: LilyGO (now) | Gateway: Nano ESP32 (later) |
 |---|---|---|
-| D1 (TX) | D0 (RX) | Direct |
-| D0 (RX) | D1 (TX) | Direct |
-| GND | GND | Required |
+| D1 (TX) | GPIO 12 (RX) | D0 (RX) |
+| D0 (RX) | GPIO 13 (TX) | D1 (TX) |
+| GND | GND | GND |
 
-D0/D1 are the hardware UART (`Serial0`). USB is separate on the ESP32 (`Serial`), so the Serial Monitor still works on both boards while the link is connected.
+On the controller, D0/D1 are the hardware UART (`Serial0`). The LilyGO uses UART1 (`Serial1`) on GPIO 12/13, because its UART0 is the USB/boot port. USB is separate on both, so the Serial Monitor still works while the link is connected.
 
 ## UART protocol
 
-- **Physical:** controller `Serial0` (RX D0, TX D1) ↔ gateway `Serial0` (RX D0, TX D1), crossed, 9600 baud, 8N1.
+- **Physical:** controller `Serial0` (RX D0, TX D1) ↔ gateway UART (LilyGO `Serial1` on RX 12 / TX 13, or Nano `Serial0` on RX D0 / TX D1), crossed, 9600 baud, 8N1.
 - **Framing:** plain ASCII, one message per line, ending in `\n` (`\r` is ignored). Lines longer than 63 characters are truncated.
 - **Values:** decimal numbers, sent with 2 decimal places (`23.50`). Integers are also accepted (`STIR:500`).
 
