@@ -27,8 +27,7 @@ PicoMQTT::Client mqtt(
 
 // ---------------------------------------------------------------------------
 // UART link to the controller (Nano ESP32), 9600 baud, wired crossed with GND shared:
-//   LilyGO gateway:  GPIO 12 (RX) <- controller D1 (TX),  GPIO 13 (TX) -> controller D0 (RX)
-//   Nano gateway:    D0 (RX) <- controller D1 (TX),       D1 (TX) -> controller D0 (RX)
+//   gateway D0 (RX) <- controller D1 (TX),  gateway D1 (TX) -> controller D0 (RX)
 // One message per line:
 //
 //   controller -> gateway   NAME:value          reading, e.g. "TEMP:23.50"
@@ -39,15 +38,7 @@ PicoMQTT::Client mqtt(
 // The link uses short names (TEMP/PH/STIR), MQTT uses temperature/ph/rpm.
 // ---------------------------------------------------------------------------
 const long LINK_BAUD = 9600;
-// Which board runs the gateway: 0 = Arduino Nano ESP32 (wired to the controller's D0/D1),
-// 1 = LilyGO T-Display (link on GPIO 12/13). Pick the matching board in the IDE too.
-#define GATEWAY_IS_LILYGO 0
-#if GATEWAY_IS_LILYGO
-const int LINK_RX_PIN = 12, LINK_TX_PIN = 13;   // LilyGO GPIO numbers
-HardwareSerial &linkSerial = Serial1;           // UART1 on the pins above (UART0 is USB/boot log)
-#else
 HardwareSerial &linkSerial = Serial0;           // Nano ESP32 hardware UART on D0 (RX) / D1 (TX)
-#endif
 const unsigned long READING_MAX_AGE_MS = 10000;   // don't publish older readings
 const unsigned long LINK_QUIET_MS = 5000;         // nothing from the controller for this long = link problem
 unsigned long lastFromControllerMs = 0;
@@ -186,11 +177,9 @@ void beginWiFi() {
 }
 
 void setLed(uint8_t c) {
-#if !GATEWAY_IS_LILYGO
   digitalWrite(LED_RED,   c == LED_R ? LOW : HIGH);   // the RGB LED is on when LOW
   digitalWrite(LED_GREEN, c == LED_G ? LOW : HIGH);
   digitalWrite(LED_BLUE,  c == LED_B ? LOW : HIGH);
-#endif
 }
 
 bool blinkPhase() { return (millis() / 400) % 2; }
@@ -289,16 +278,10 @@ void updateLed() {
 }
 
 void setup() {
-#if !GATEWAY_IS_LILYGO
   pinMode(LED_RED, OUTPUT); pinMode(LED_GREEN, OUTPUT); pinMode(LED_BLUE, OUTPUT);
-#endif
   setLed(LED_R);
   Serial.begin(115200);       // USB, for the Serial Monitor (not needed: runs the same without USB)
-#if GATEWAY_IS_LILYGO
-  linkSerial.begin(LINK_BAUD, SERIAL_8N1, LINK_RX_PIN, LINK_TX_PIN);  // UART to the controller
-#else
-  linkSerial.begin(LINK_BAUD);
-#endif
+  linkSerial.begin(LINK_BAUD);  // UART to the controller
   delay(1000);
 
   connectWiFi();

@@ -1,8 +1,6 @@
 # Shared helpers for flash.ps1 and console.ps1 (dot-sourced, not run on its own).
 
-$Fqbn = "arduino:esp32:nano_nora"          # Arduino Nano ESP32 (controller)
-$LilygoFqbn = "esp32:esp32:esp32"          # LilyGO T-Display v1.1 = plain ESP32 ("ESP32 Dev Module")
-$EspressifIndex = "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+$Fqbn = "arduino:esp32:nano_nora"          # Arduino Nano ESP32 (controller and gateway)
 
 # arduino-cli: the Arduino IDE's own copy first (signed by Arduino, so Windows lets it run),
 # then any arduino-cli on PATH.
@@ -45,10 +43,3 @@ function Find-NanoPort {
     return Select-OnePort -Ports $ports -What "Arduino Nano ESP32"
 }
 
-# Serial port of the LilyGO: any serial port that isn't a Nano ESP32
-function Find-LilygoPort {
-    param([string]$Cli)
-    $nano = Get-NanoPorts -Cli $Cli
-    $others = [System.IO.Ports.SerialPort]::GetPortNames() | Where-Object { $nano -notcontains $_ } | Select-Object -Unique
-    return Select-OnePort -Ports $others -What "LilyGO (a serial port that isn't the Nano)"
-}

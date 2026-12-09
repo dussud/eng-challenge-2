@@ -16,7 +16,7 @@ eng-challenge-2/
                     └──── setpoints ────┴────────────── setpoints ◄───────────┘
 ```
 
-Both boards are Arduino Nano ESP32s. The controller does all the control and has no Wi-Fi code; the gateway only translates between the UART link and MQTT. (The gateway can also run on a LilyGO T-Display: set `GATEWAY_IS_LILYGO` to 1 in `gateway/gateway.ino` and wire the link to its GPIO 12/13.)
+Both boards are Arduino Nano ESP32s. The controller does all the control and has no Wi-Fi code; the gateway only translates between the UART link and MQTT.
 
 ## Getting started
 
@@ -56,6 +56,14 @@ All controller pins are in `controller/Pins.h`. Switch subsystems on or off with
 ### Secrets (gateway only)
 
 Wi-Fi and MQTT credentials go in `gateway/arduino_secrets.h`. Copy the `gateway/arduino_secrets.example.h` file, fill in your credentials and rename it. (don't commit it pls)
+
+For the demo the gateway joins a **phone hotspot**:
+
+- Put the hotspot's name in `SECRET_WIFI_SSID` exactly as the phone shows it (capitals, spaces and apostrophes included), its password in `SECRET_WIFI_PASSWORD`, and leave `SECRET_WIFI_USERNAME` as `""` (the username is only for eduroam).
+- The ESP32 only sees **2.4 GHz** networks. On an iPhone turn on *Maximise Compatibility*; on Android set the hotspot band to 2.4 GHz.
+- Keep the phone's hotspot screen open until the gateway LED goes blue: some phones switch the hotspot off when nothing has joined for a while.
+- The broker is on the internet, so the laptop running the dashboard can be on any network (the hotspot, eduroam, anything).
+- Using someone else's phone means changing those two lines and reflashing the gateway: `.\tools\flash.ps1 -Sketch gateway`.
 
 ### Node-RED dashboard
 
@@ -106,7 +114,7 @@ D0/D1 are the hardware UART (`Serial0`). USB is separate on the ESP32 (`Serial`)
 
 ## Demo day: running from VIN without USB
 
-Flash both boards once over USB. After that they need no laptop connection: power them on and the gateway joins Wi-Fi, connects to the broker and starts passing readings and setpoints. The laptop only runs the dashboard.
+Flash both boards once over USB. After that they need no laptop connection: turn on the phone hotspot, power the boards and the gateway joins the hotspot, connects to the broker and starts passing readings and setpoints. The laptop only runs the dashboard.
 
 **1. Flash** (plug in one board at a time, or add `-Port COMx` to choose):
 
@@ -124,7 +132,7 @@ Flash both boards once over USB. After that they need no laptop connection: powe
 
 | Gateway LED | Meaning |
 |---|---|
-| Red, blinking | Connecting to Wi-Fi |
+| Red, blinking | Connecting to Wi-Fi: is the hotspot on, 2.4 GHz, and the name and password exactly right? |
 | Blue | Wi-Fi OK, connecting to the MQTT broker |
 | Green, blinking | Broker OK, but nothing from the controller for 5 s: check D0/D1/GND and that the controller has power |
 | Green | Everything working; the dashboard shows "online" and live readings |
