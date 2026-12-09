@@ -1,63 +1,84 @@
-// Heating subsystem: bang-bang control with hysteresis
+// Heating subsystem: on/off control with hysteresis and two power levels
 // Board: Arduino Nano ESP32 (3.3 V logic)
-// Wiring (same divider as the heating team's test board):
-//   3V3 -- 10k NTC thermistor -- A5 -- 10k fixed resistor -- GND
-//   (3V3, not 5V: the ESP32's pins are not 5 V tolerant)
-//   Heater MOSFET gate -> D9 (heater on the 12 V supply). The test board uses D6, but on the
-//   full controller D6 is pH pump 2.
-// If a board has the thermistor and resistor swapped, set NTC_ON_TOP to false.
+// Calibration and control are the heating team's tested test-board code, unchanged in behaviour:
+//   - every 100 ms, average 64 ADC readings taken 200 us apart, then smooth with an EMA (alpha 0.1)
+//   - temperature = slope * volts + intercept (linear fit to their thermometer readings)
+//   - heater on at or below setpoint - 0.5 C, off at or above the setpoint
+//   - full power (639/1023 = 30 W) more than 1 C below the setpoint, low power (300) closer in
+// Differences from the test-board sketch, needed on the shared controller:
+//   - the 64 readings are taken without delay(), so stirring and pH keep running meanwhile
+//   - the setpoint comes from the dashboard/console; no setpoint = heater off
+//   - safety: heater off above 40 C, off on a disconnected/shorted thermistor, and locked off if
+//     it runs at full power for 10 min without the temperature rising
+// Wiring: 3V3 -- 10k NTC -- THERMISTOR_PIN -- 10k -- GND; heater MOSFET gate -> HEATER_PIN.
+// Pins are in Pins.h.
+
+#define HEATING_DEBUG 0  // 1 = print volts, temperature and heater power every second (for recalibrating)
 
 #include <Arduino.h>
 #include "Heating.h"
+#include "Pins.h"
 
-// Pins
-static const uint8_t THERMISTOR_PIN = A5, HEATER_PIN = D9;
+// Calibration (heating team, from their MATLAB fit). Only valid for their thermistor, divider
+// and 3V3 supply: refit if any of those change.
+static const float KADC = 3.25 / 4095.0;         // volts per ADC count (their measured 3V3)
+static const float SLOPE = 26.306662636298313;   // C per volt
+static const float INTERCEPT = -16.272928896688782;  // C
 
-// Thermistor
-static const bool NTC_ON_TOP = true;       // true: NTC between 3V3 and A5 (warmer = higher voltage)
-static const float R = 10000, Ro = 10000;  // fixed resistor, NTC resistance at To
-static const float To = 25, beta = 4220;   // replace with the values from fit_thermistor.py
-static const float VSUPPLY_MV = 3300;      // CHECK: measure the 3V3 pin with a multimeter
+// Filtering
+static const int NUM_SAMPLES = 64;
+static const unsigned long SAMPLE_GAP_US = 200;
+static const float ALPHA = 0.1;                  // EMA: smaller = smoother but slower
 
-// The ESP32 ADC can't read close to 0 V or above ~3.1 V, so readings outside this
-// window mean the thermistor is shorted or disconnected.
-static const uint32_t FAULT_LOW_MV = 100, FAULT_HIGH_MV = 3000;
+// A reading outside this window means the thermistor is disconnected (pin pulled to 0 V)
+// or shorted (pin at 3V3), not a temperature.
+static const float FAULT_LOW_V = 0.3, FAULT_HIGH_V = 3.0;
 
 // Control
-static const float deltaT = 0.5;           // on below setpoint - 0.5, off above setpoint + 0.5
+static const float DELTA_T = 0.5;                // on at setpoint - 0.5 C, off at the setpoint
+static const float RAMP_BAND = 1.0;              // full power further than this below the setpoint
+static const uint32_t POWER_HIGH = 639;          // 62.5 % of 48 W = 30 W, the heater's limit
+static const uint32_t POWER_LOW = 300;
 static const float SET_MIN = 25, SET_MAX = 35;
-static const float CUTOFF = 40;            // heater forced off above this (safety)
+static const float CUTOFF = 40;                  // heater forced off above this
 
-// Runaway check: if the heater stays on for RUNAWAY_MS and the reading hasn't risen by
-// RUNAWAY_MIN_RISE, the reading can't be trusted (thermistor out of the water, divider
-// wired the other way round, heater not connected), so the heater is locked off until
-// the setpoint changes. CHECK both numbers against a real heat-up from the step-response run.
+// Runaway check: full power for RUNAWAY_MS without the reading rising RUNAWAY_MIN_RISE means the
+// reading can't be trusted (thermistor out of the water, heater not connected), so the heater is
+// locked off until the setpoint changes. Only full power counts: at low power the temperature may
+// level off just below the setpoint, which is normal.
 static const unsigned long RUNAWAY_MS = 600000;  // 10 min
-static const float RUNAWAY_MIN_RISE = 0.5;       // °C
+static const float RUNAWAY_MIN_RISE = 0.5;       // C
 
-// Heater PWM: 10-bit at 20 kHz, as on the test board. 639 / 1023 = 62.5 % of 48 W
-// (12 V across 3 ohm) = 30 W, the heater's limit.
+// Heater PWM: 10-bit at 20 kHz, as on the test board
 static const uint32_t HEATER_FREQ_HZ = 20000;
 static const uint8_t HEATER_BITS = 10;
-static const uint32_t HEATER_ON_DUTY = 639;
 static const uint8_t HEATER_CHANNEL = 2;   // older board package only; Stirring uses channel 0
 
-static const unsigned long SAMPLE_INTERVAL = 100;  // ms
+static const unsigned long CONTROL_INTERVAL_MS = 100;
 
-static float T = NAN;
+static float T = NAN;          // latest temperature, NAN on a fault
+static float vFiltered = NAN;  // smoothed volts, NAN until the first good reading
 static bool heater = false;
-static unsigned long T1 = 0;
+static uint32_t duty = 0;
+static unsigned long lastControlMs = 0;
+
+// Sampling burst state
+static bool sampling = false;
+static int sampleCount = 0;
+static uint32_t sampleSum = 0;
+static unsigned long lastSampleUs = 0;
 
 static bool runaway = false;
-static unsigned long heaterOnSinceMs = 0;
-static float tempAtHeaterOn = NAN;
+static unsigned long fullPowerSinceMs = 0;
+static float tempAtFullPower = NAN;
 static float lastSetpoint = NAN;
 
-static void writeHeater(uint32_t duty) {
+static void writeHeater(uint32_t d) {
+  duty = d;
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcWrite(HEATER_PIN, duty);
+  ledcWrite(HEATER_PIN, d);
 #else
-  ledcWrite(HEATER_CHANNEL, duty);
+  ledcWrite(HEATER_CHANNEL, d);
 #endif
 }
 
@@ -70,66 +91,100 @@ void heatingSetup() {
   ledcAttachPin(HEATER_PIN, HEATER_CHANNEL);
 #endif
   writeHeater(0);
+  lastControlMs = millis();
 }
 
-// Locks the heater off if it has been on for RUNAWAY_MS without the temperature rising.
-static void checkRunaway() {
-  if (!heater) {
-    heaterOnSinceMs = 0;
+// Takes one ADC reading per call, at most one every 200 us, until 64 are in.
+// Returns true once the burst is complete.
+static bool sampleBurst() {
+  if (!sampling) {
+    sampling = true;
+    sampleCount = 0;
+    sampleSum = 0;
+    lastSampleUs = micros() - SAMPLE_GAP_US;
+  }
+  if (micros() - lastSampleUs < SAMPLE_GAP_US) return false;
+  lastSampleUs = micros();
+  sampleSum += analogRead(THERMISTOR_PIN);
+  sampleCount++;
+  if (sampleCount < NUM_SAMPLES) return false;
+  sampling = false;
+  return true;
+}
+
+// Locks the heater off after RUNAWAY_MS at full power without the temperature rising.
+static void checkRunaway(bool fullPower) {
+  if (!fullPower) {
+    fullPowerSinceMs = 0;
     return;
   }
-  if (heaterOnSinceMs == 0) {             // heater just switched on: start the window
-    heaterOnSinceMs = millis();
-    tempAtHeaterOn = T;
+  if (fullPowerSinceMs == 0) {            // full power just started: open a window
+    fullPowerSinceMs = millis();
+    tempAtFullPower = T;
     return;
   }
-  if (millis() - heaterOnSinceMs < RUNAWAY_MS) return;
-  if (T - tempAtHeaterOn < RUNAWAY_MIN_RISE) {
+  if (millis() - fullPowerSinceMs < RUNAWAY_MS) return;
+  if (T - tempAtFullPower < RUNAWAY_MIN_RISE) {
     runaway = true;
     heater = false;
-    Serial.println("HEATING FAULT: heater on for 10 min but the temperature didn't rise. "
-                   "Heater locked off; check the thermistor, then send a new setpoint.");
-  } else {                                // rising as expected: start a new window
-    heaterOnSinceMs = millis();
-    tempAtHeaterOn = T;
+    fullPowerSinceMs = 0;                 // a new setpoint starts a fresh window
+    Serial.println("HEATING FAULT: heater at full power for 10 min but the temperature didn't rise. "
+                   "Heater locked off; check the thermistor is in the water, then send a new setpoint.");
+  } else {                                // rising as expected: open a new window
+    fullPowerSinceMs = millis();
+    tempAtFullPower = T;
   }
 }
 
-// Returns the latest temperature; reads and controls every 100 ms.
-// No setpoint yet (NAN) -> heater stays off.
+// Call every loop(). Starts a 64-reading burst every 100 ms and, once it is complete, updates
+// the temperature and the heater. Returns the latest temperature (NAN on a sensor fault).
 float heatingUpdate(float setpoint) {
-  if (millis() - T1 < SAMPLE_INTERVAL) return T;
-  T1 = millis();
-
   // A new setpoint (or clearing it) releases a runaway lock
   bool changed = isnan(setpoint) ? !isnan(lastSetpoint) : (isnan(lastSetpoint) || setpoint != lastSetpoint);
   if (changed) runaway = false;
   lastSetpoint = setpoint;
 
-  // Average 8 readings, in millivolts (the ESP32 core applies its factory ADC calibration)
-  uint32_t sum = 0;
-  for (uint8_t i = 0; i < 8; i++) sum += analogReadMilliVolts(THERMISTOR_PIN);
-  float mV = sum / 8.0;
+  if (!sampling) {                        // start a burst every 100 ms
+    if (millis() - lastControlMs < CONTROL_INTERVAL_MS) return T;
+    lastControlMs = millis();
+  }
+  if (!sampleBurst()) return T;
 
-  if (mV < FAULT_LOW_MV || mV > FAULT_HIGH_MV) {
+  float v = KADC * (sampleSum / (float)NUM_SAMPLES);
+
+  if (v < FAULT_LOW_V || v > FAULT_HIGH_V) {
     T = NAN;
+    vFiltered = NAN;          // restart the filter when the thermistor comes back
     heater = false;
   } else {
-    float Rth = NTC_ON_TOP ? R * (VSUPPLY_MV - mV) / mV    // 3V3 - Rth - A5 - R - GND
-                           : R * mV / (VSUPPLY_MV - mV);   // 3V3 - R - A5 - Rth - GND
-    T = (To + 273.15) * beta / (beta + (To + 273.15) * log(Rth / Ro)) - 273.15;
+    vFiltered = isnan(vFiltered) ? v : ALPHA * v + (1.0 - ALPHA) * vFiltered;
+    T = SLOPE * vFiltered + INTERCEPT;
 
     if (isnan(setpoint) || T > CUTOFF || runaway) {
       heater = false;
     } else {
       float Tset = constrain(setpoint, SET_MIN, SET_MAX);
-      if (T < Tset - deltaT) heater = true;
-      if (T > Tset + deltaT) heater = false;
+      if (T >= Tset) heater = false;
+      else if (T <= Tset - DELTA_T) heater = true;
+      // in between: keep the previous state
     }
-    checkRunaway();
   }
-  if (!heater) heaterOnSinceMs = 0;
 
-  writeHeater(heater ? HEATER_ON_DUTY : 0);
+  bool fullPower = heater && T < constrain(setpoint, SET_MIN, SET_MAX) - RAMP_BAND;
+  checkRunaway(fullPower);
+  if (!heater) fullPower = false;
+
+  writeHeater(!heater ? 0 : fullPower ? POWER_HIGH : POWER_LOW);
+
+#if HEATING_DEBUG
+  static unsigned long lastPrint = 0;
+  if (millis() - lastPrint >= 1000) {
+    lastPrint = millis();
+    Serial.print("[heating] V raw "); Serial.print(v, 4);
+    Serial.print("  V smoothed "); Serial.print(vFiltered, 4);
+    Serial.print("  T "); Serial.print(T, 2);
+    Serial.print("  duty "); Serial.println(duty);
+  }
+#endif
   return T;
 }

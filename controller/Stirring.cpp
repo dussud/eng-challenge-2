@@ -1,7 +1,7 @@
 // PI motor speed controller - stirring subsystem
 // Based on the lecture appendix code (Nano ESP32 version)
 // Board: Arduino Nano ESP32
-// Wiring: Hall sensor signal -> D2, MOSFET gate -> D10 (logic-level MOSFET, 3.3 V gate)
+// Wiring: Hall sensor signal -> STIR_HALL_PIN, MOSFET gate -> STIR_MOTOR_PIN (see Pins.h; logic-level MOSFET, 3.3 V gate)
 // Motor and sensor powered from VBUS (5V)
 // Needs a 470 uF capacitor across VBUS/GND and a 1N4001 diode across the motor
 
@@ -9,6 +9,7 @@
 
 #include <Arduino.h>
 #include "Stirring.h"
+#include "Pins.h"
 
 // Motor (plant) and sensor constants
 static const float Kv = 250;      // motor speed constant in RPM per Volt
@@ -31,7 +32,7 @@ static const float freqtoRPM = 60 / Npulses;
 static const float SET_MIN = 300, SET_MAX = 1000;
 
 // Pins
-static const byte encoderpin = D2, motorpin = D10;
+static const byte encoderpin = STIR_HALL_PIN, motorpin = STIR_MOTOR_PIN;
 
 // How often to print to the Serial Plotter
 static const long PRINT_INTERVAL = 100000;  // 100 ms
@@ -57,7 +58,7 @@ void stirringSetup() {
   pinMode(LED_BUILTIN, OUTPUT);  // on-board LED, blinks once per revolution
   attachInterrupt(digitalPinToInterrupt(encoderpin), freqcount, RISING);
 
-  // 10-bit PWM on D10, 20 kHz (ESP32 has no Uno timer registers, so use LEDC)
+  // 10-bit PWM on the motor pin, 20 kHz (ESP32 has no Uno timer registers, so use LEDC)
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcAttach(motorpin, 20000, 10);
 #else

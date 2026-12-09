@@ -3,17 +3,14 @@
 #include "Stirring.h"
 #include "Heating.h"
 #include "PH.h"
+#include "Pins.h"
 
-// Pins (Arduino Nano ESP32, "By Arduino pin" numbering)
-//   D0 / D1  UART link to the gateway
-//   D2       stirring Hall sensor        D10  stirring motor MOSFET (20 kHz PWM)
-//   A5       thermistor                  D9   heater MOSFET (12 V heater)
-//   A0       pH probe Po                 D5   pump 1 (alkali) D6  pump 2 (acid)
+// Pins: see Pins.h. D0 / D1 are the UART link to the gateway.
 
 // Which subsystems run. A subsystem that is switched off never starts: its output pins are
 // held LOW and it sends no readings. Turn one off when it isn't wired to this board.
 const bool STIRRING_ENABLED = true;
-const bool HEATING_ENABLED  = false;  // heating is still on its own test board
+const bool HEATING_ENABLED  = true;
 const bool PH_ENABLED       = true;
 
 const unsigned long REPORT_INTERVAL_MS = 2000;
@@ -58,7 +55,7 @@ void printResetReason() {
 
 void setup() {
   // Outputs off first, so nothing twitches while we wait for the laptop
-  holdLow(D10); holdLow(D9); holdLow(D5); holdLow(D6);
+  holdLow(STIR_MOTOR_PIN); holdLow(HEATER_PIN); holdLow(ALKALI_PUMP_PIN); holdLow(ACID_PUMP_PIN);
 
   Serial.begin(115200);  // USB, for the Serial Monitor / tools/console.ps1
   unsigned long t0 = millis();
@@ -69,9 +66,9 @@ void setup() {
   UARTLinkBegin();
 
   // Subsystem setup calls go here
-  if (STIRRING_ENABLED) stirringSetup(); else holdLow(D10);
-  if (HEATING_ENABLED)  heatingSetup();  else holdLow(D9);
-  if (PH_ENABLED)       phSetup();       else { holdLow(D5); holdLow(D6); }
+  if (STIRRING_ENABLED) stirringSetup(); else holdLow(STIR_MOTOR_PIN);
+  if (HEATING_ENABLED)  heatingSetup();  else holdLow(HEATER_PIN);
+  if (PH_ENABLED)       phSetup();       else { holdLow(ALKALI_PUMP_PIN); holdLow(ACID_PUMP_PIN); }
 
   Serial.print("Controller ready. Running:");
   if (STIRRING_ENABLED) Serial.print(" stirring");

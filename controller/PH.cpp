@@ -8,9 +8,10 @@
 
 #include <Arduino.h>
 #include "PH.h"
+#include "Pins.h"
 
 // Pins 
-static const uint8_t PH_PIN = A0, ACID_PIN = D6, ALKALI_PIN = D5;  // pump 2 = acid, pump 1 = alkali
+static const uint8_t PH_PIN = PH_PROBE_PIN, ACID_PIN = ACID_PUMP_PIN, ALKALI_PIN = ALKALI_PUMP_PIN;  // see Pins.h
 
 // Calibration
 static const float PH_SLOPE = 14.899, PH_OFFSET = -23.663;
