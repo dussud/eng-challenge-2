@@ -56,6 +56,18 @@ Switch subsystems on or off with `STIRRING_ENABLED`, `HEATING_ENABLED` and `PH_E
 
 Wi-Fi and MQTT credentials go in `gateway/arduino_secrets.h`. Copy the `gateway/arduino_secrets.example.h` file, fill in your credentials and rename it. (don't commit it pls)
 
+### Gateway on the LilyGO T-Display v1.1
+
+The T-Display v1.1 is a plain ESP32 (not an S3), so it needs Espressif's board package, installed once: in the Arduino IDE, add `https://espressif.github.io/arduino-esp32/package_esp32_index.json` under File → Preferences → Additional boards manager URLs, then install **esp32 by Espressif Systems** from the Boards Manager. Then, with `gateway/arduino_secrets.h` filled in:
+
+```powershell
+.\tools\flash.ps1 -Sketch gateway -Monitor
+```
+
+`flash.ps1` builds it as "ESP32 Dev Module" and picks the serial port that isn't the Nano. `-Monitor` shows the gateway's USB output afterwards (Esc to quit).
+
+- **Use a data USB-C cable.** If no new COM port appears when you plug the LilyGO in, the cable is charge-only. If Device Manager shows it with a warning sign, install the WCH CH9102 driver.
+- **GPIO 12 is a boot pin on this chip.** If it is high when the LilyGO starts or is reset, the ESP32 sets its flash to the wrong voltage and doesn't boot. The controller's TX (D1) sits high whenever the Nano is on, so with the link wired to GPIO 12 the LilyGO can fail to start or to accept an upload. If that happens, move that wire to GPIO 27 and set `LINK_RX_PIN = 27` in `gateway/gateway.ino`, or unplug it while the LilyGO starts.
 ### Node-RED
 
 Import `nodered/bioreactor-flow.json` (Menu → Import), set the MQTT broker node to `mqtt.dussud.org`, and deploy. It needs `@flowfuse/node-red-dashboard` (Dashboard 2.0). The topics are under `bioreactor/team13/` and must match `TOPIC_BASE` in `gateway/gateway.ino`.
