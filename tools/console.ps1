@@ -6,7 +6,7 @@ Live setpoint console for the controller over USB. Keys act straight away, no En
   q / a           temperature setpoint +0.5 / -0.5 C  (only does something if heating is enabled)
   p  r  t         type an exact pH / RPM / temperature, then Enter (rpm 0 = stop)
   x               stop everything (clears every setpoint)
-  1 / 2           pump test: run pump 1 (alkali, D5) / pump 2 (acid, D6) for 3 s
+  1 / 2           pump test: run the alkali pump (pH 10, D5) / acid pump (pH 4, D4) for 3 s
   Esc             quit (the board keeps running with its current setpoints)
 
   .\tools\console.ps1              board found automatically

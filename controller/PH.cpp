@@ -61,7 +61,7 @@ int phPumpState() { return pumpOn ? (testDir ? testDir : dosingDir) : 0; }
 
 bool phTestPump(int pumpNumber) {
   if (!setupDone || (pumpNumber != 1 && pumpNumber != 2)) return false;
-  testDir = (pumpNumber == 2) ? +1 : -1;      // pump 2 = acid, pump 1 = alkali
+  testDir = (pumpNumber == 2) ? +1 : -1;      // 2 = acid (pH 4, D4), 1 = alkali (pH 10, D5)
   digitalWrite(ACID_PIN, testDir > 0 ? HIGH : LOW);
   digitalWrite(ALKALI_PIN, testDir < 0 ? HIGH : LOW);
   pumpOn = true;

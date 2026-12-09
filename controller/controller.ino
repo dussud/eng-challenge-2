@@ -86,6 +86,7 @@ void printResetReason() {
 void setup() {
   // Outputs off first, so nothing twitches while we wait for the laptop
   holdLow(STIR_MOTOR_PIN); holdLow(HEATER_PIN); holdLow(ALKALI_PUMP_PIN); holdLow(ACID_PUMP_PIN);
+  holdLow(UNUSED_OLD_PUMP_PIN);
 
   Serial.begin(115200);  // USB, for the Serial Monitor / tools/console.ps1
   unsigned long t0 = millis();

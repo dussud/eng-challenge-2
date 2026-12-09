@@ -46,7 +46,7 @@ This compiles `controller/`, uploads it to the Nano ESP32 it finds over USB, and
 | `q` / `a` | temperature setpoint +0.5 / −0.5 °C |
 | `p` / `r` / `t` | type an exact pH / RPM / temperature (`0` RPM stops the motor) |
 | `x` | stop everything |
-| `1` / `2` | circuit test: run pump 1 (alkali, D5) / pump 2 (acid, D6) for 3 s, whatever the pH reading |
+| `1` / `2` | circuit test: run the alkali pump (pH 10, D5) / acid pump (pH 4, D4) for 3 s, whatever the pH reading |
 | Esc | quit the console (the board keeps its setpoints) |
 
 The bottom line shows the setpoints and readings, updated every second. If the board restarts (or the cable is pulled), the console waits and reconnects by itself, and the board prints why it restarted, e.g. `Reset reason: BROWNOUT`. A restart clears every setpoint. To reconnect later without flashing, run `.\tools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.
@@ -308,7 +308,7 @@ void loop() {
 |---|---|---|---|
 | Stirring (PI speed control) | `controller/Stirring.*` | Hall sensor D2, motor MOSFET gate D10 (20 kHz PWM, 5 V motor) | Integrated; PI runs every 10 ms, setpoint clamped to 300–1000 RPM (0 = stop) |
 | Heating (on/off, two power levels) | `controller/Heating.*` | Thermistor A5 (3V3 – NTC – A5 – 10k – GND), heater MOSFET gate D9 (20 kHz PWM, 12 V heater) | Integrated with the heating team's calibration (linear fit, 64-reading average + smoothing every 100 ms). On at setpoint − 0.5 °C, off at the setpoint; 30 W more than 1 °C below, ~14 W closer in. Setpoint clamped to 25–35 °C; heater off above 40 °C or on a sensor fault, and locked off if it runs at full power for 10 min without the temperature rising |
-| pH (acid/alkali dosing) | `controller/PH.*` | Probe Po A0 (board on 5 V), pump 1 (alkali) D5, pump 2 (acid) D6 (6 V pumps) | Integrated, being tested; setpoint clamped to pH 3–7, pumps off on a sensor fault or when dosing stops working |
+| pH (acid/alkali dosing) | `controller/PH.*` | Probe Po A0 (board on 5 V), alkali pump (pH 10 solution) D5, acid pump (pH 4 solution) D4 (6 V pumps) | Integrated, being tested; setpoint clamped to pH 3–7, pumps off on a sensor fault or when dosing stops working |
 | Keyboard console | `controller/Console.*` | USB only | Bench testing without the dashboard, see below |
 
 ### Voltage warnings

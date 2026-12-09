@@ -9,7 +9,7 @@
 //   w / s   pH setpoint          +0.1 / -0.1
 //   e / d   stirring setpoint    +50  / -50 RPM
 //   x       stop everything (clears all setpoints: heater off, pumps off, motor off)
-//   1 / 2   circuit test: run pump 1 (alkali, D5) / pump 2 (acid, D6) for 3 s
+//   1 / 2   circuit test: run the alkali pump (pH 10, D5) / acid pump (pH 4, D4) for 3 s
 //   ?       help
 //
 // Or type an exact value and press Enter:  temp 32   ph 5.5   rpm 800
