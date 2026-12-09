@@ -8,7 +8,7 @@
 //   D0 / D1  UART link to the gateway
 //   D2       stirring Hall sensor        D10  stirring motor MOSFET (20 kHz PWM)
 //   A5       thermistor                  D9   heater MOSFET (12 V heater)
-//   A0       pH probe Po                 D5   pump 1 (acid)   D6  pump 2 (alkali)
+//   A0       pH probe Po                 D5   pump 1 (alkali) D6  pump 2 (acid)
 
 // Which subsystems run. A subsystem that is switched off never starts: its output pins are
 // held LOW and it sends no readings. Turn one off when it isn't wired to this board.
