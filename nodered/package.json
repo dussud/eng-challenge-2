@@ -1,0 +1,1 @@
+{"name":"bioreactor-nodered","description":"Node-RED user directory for the team 13 dashboard","version":"1.0.0","private":true,"dependencies":{"@flowfuse/node-red-dashboard":"^1.39.0"}}

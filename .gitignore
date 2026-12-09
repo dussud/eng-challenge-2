@@ -1,2 +1,9 @@
 arduino_secrets.h
 .DS_Store
+
+# Node-RED (nodered/ is its user directory)
+nodered/node_modules/
+nodered/*_cred.json
+nodered/.config.*.json
+nodered/.*.backup
+nodered/lib/

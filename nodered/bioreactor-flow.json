@@ -3,7 +3,7 @@
     "id": "broker",
     "type": "mqtt-broker",
     "name": "Bioreactor broker",
-    "broker": "localhost",
+    "broker": "mqtt.dussud.org",
     "port": "1883",
     "clientid": "",
     "autoConnect": true,
@@ -504,9 +504,9 @@
     "topicType": "str",
     "thumbLabel": "true",
     "showTicks": "false",
-    "min": "20",
-    "max": "40",
-    "step": "0.5",
+    "min": 25,
+    "max": 35,
+    "step": 0.5,
     "className": "",
     "iconPrepend": "",
     "iconAppend": "",
@@ -539,9 +539,9 @@
     "topicType": "str",
     "thumbLabel": "true",
     "showTicks": "false",
-    "min": "3",
-    "max": "9",
-    "step": "0.1",
+    "min": 3,
+    "max": 7,
+    "step": 0.1,
     "className": "",
     "iconPrepend": "",
     "iconAppend": "",
@@ -574,9 +574,9 @@
     "topicType": "str",
     "thumbLabel": "true",
     "showTicks": "false",
-    "min": "0",
-    "max": "1500",
-    "step": "50",
+    "min": 0,
+    "max": 1000,
+    "step": 50,
     "className": "",
     "iconPrepend": "",
     "iconAppend": "",
@@ -659,7 +659,7 @@
     "id": "c_sim",
     "type": "comment",
     "z": "tab_bioreactor",
-    "name": "SIMULATOR: disable this group once the ESP32 is publishing",
+    "name": "SIMULATOR (disabled): enable these nodes only to test the dashboard without the boards",
     "info": "",
     "x": 260,
     "y": 580,
@@ -687,7 +687,8 @@
       [
         "sim_fn"
       ]
-    ]
+    ],
+    "d": true
   },
   {
     "id": "sim_fn",
@@ -707,7 +708,8 @@
       [
         "sim_out"
       ]
-    ]
+    ],
+    "d": true
   },
   {
     "id": "sim_out",
@@ -725,7 +727,8 @@
     "broker": "broker",
     "x": 540,
     "y": 630,
-    "wires": []
+    "wires": [],
+    "d": true
   },
   {
     "id": "sim_status",
@@ -754,7 +757,8 @@
       [
         "sim_out"
       ]
-    ]
+    ],
+    "d": true
   },
   {
     "id": "sim_sp_in",
@@ -775,7 +779,8 @@
       [
         "sim_sp_fn"
       ]
-    ]
+    ],
+    "d": true
   },
   {
     "id": "sim_sp_fn",
@@ -793,6 +798,7 @@
     "y": 730,
     "wires": [
       []
-    ]
+    ],
+    "d": true
   }
 ]

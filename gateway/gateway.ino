@@ -39,9 +39,9 @@ PicoMQTT::Client mqtt(
 // The link uses short names (TEMP/PH/STIR), MQTT uses temperature/ph/rpm.
 // ---------------------------------------------------------------------------
 const long LINK_BAUD = 9600;
-// Which board runs the gateway: 1 = LilyGO ESP32 (for now; the second Nano is on the
-// temperature test rig), 0 = Arduino Nano ESP32. Pick the matching board in the IDE too.
-#define GATEWAY_IS_LILYGO 1
+// Which board runs the gateway: 0 = Arduino Nano ESP32 (wired to the controller's D0/D1),
+// 1 = LilyGO T-Display (link on GPIO 12/13). Pick the matching board in the IDE too.
+#define GATEWAY_IS_LILYGO 0
 #if GATEWAY_IS_LILYGO
 const int LINK_RX_PIN = 12, LINK_TX_PIN = 13;   // LilyGO GPIO numbers
 HardwareSerial &linkSerial = Serial1;           // UART1 on the pins above (UART0 is USB/boot log)
@@ -49,6 +49,17 @@ HardwareSerial &linkSerial = Serial1;           // UART1 on the pins above (UART
 HardwareSerial &linkSerial = Serial0;           // Nano ESP32 hardware UART on D0 (RX) / D1 (TX)
 #endif
 const unsigned long READING_MAX_AGE_MS = 10000;   // don't publish older readings
+const unsigned long LINK_QUIET_MS = 5000;         // nothing from the controller for this long = link problem
+unsigned long lastFromControllerMs = 0;
+
+// ---------------------------------------------------------------------------
+// Status light (the RGB LED on the Nano ESP32), so the gateway can be checked without USB:
+//   red, blinking      connecting to Wi-Fi
+//   blue               Wi-Fi OK, connecting to the MQTT broker
+//   green, blinking    MQTT OK, but nothing from the controller for 5 s (check D0/D1/GND)
+//   green, steady      everything working
+// ---------------------------------------------------------------------------
+const uint8_t LED_OFF = 0, LED_R = 1, LED_G = 2, LED_B = 3;   // colours for setLed()
 const unsigned long SETPOINT_RETRY_MS  = 3000;    // resend un-ACKed setpoints
 
 struct Param {
@@ -89,6 +100,7 @@ void sendSetpointToController(Param &p) {
 // Handles one complete line from the controller.
 void handleLinkLine(char *line) {
   Serial.printf("[from controller] %s\n", line);
+  lastFromControllerMs = millis();
 
   if (strcmp(line, "READY") == 0) {
     for (size_t i = 0; i < PARAM_COUNT; i++) {
@@ -168,6 +180,16 @@ void beginWiFi() {
   }
 }
 
+void setLed(uint8_t c) {
+#if !GATEWAY_IS_LILYGO
+  digitalWrite(LED_RED,   c == LED_R ? LOW : HIGH);   // the RGB LED is on when LOW
+  digitalWrite(LED_GREEN, c == LED_G ? LOW : HIGH);
+  digitalWrite(LED_BLUE,  c == LED_B ? LOW : HIGH);
+#endif
+}
+
+bool blinkPhase() { return (millis() / 400) % 2; }
+
 void connectWiFi() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -175,6 +197,7 @@ void connectWiFi() {
 
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED) {
+    setLed(blinkPhase() ? LED_R : LED_OFF);
     delay(500);
     Serial.print('.');
     if (millis() - start > 30000) {
@@ -252,8 +275,20 @@ void setupMqtt() {
 
 // ---------------------------------------------------------------------------
 
+void updateLed() {
+  bool controllerHeard = lastFromControllerMs != 0 && millis() - lastFromControllerMs < LINK_QUIET_MS;
+  if (WiFi.status() != WL_CONNECTED) setLed(blinkPhase() ? LED_R : LED_OFF);
+  else if (!mqtt.connected())        setLed(LED_B);
+  else if (!controllerHeard)         setLed(blinkPhase() ? LED_G : LED_OFF);
+  else                               setLed(LED_G);
+}
+
 void setup() {
-  Serial.begin(115200);       // USB, for the Serial Monitor
+#if !GATEWAY_IS_LILYGO
+  pinMode(LED_RED, OUTPUT); pinMode(LED_GREEN, OUTPUT); pinMode(LED_BLUE, OUTPUT);
+#endif
+  setLed(LED_R);
+  Serial.begin(115200);       // USB, for the Serial Monitor (not needed: runs the same without USB)
 #if GATEWAY_IS_LILYGO
   linkSerial.begin(LINK_BAUD, SERIAL_8N1, LINK_RX_PIN, LINK_TX_PIN);  // UART to the controller
 #else
@@ -269,6 +304,7 @@ void loop() {
   mqtt.loop();  // handles connect/reconnect automatically
   checkLink();
   retrySetpoints();
+  updateLed();
 
   static unsigned long lastPublish = 0;
   if (mqtt.connected() && millis() - lastPublish >= TELEMETRY_INTERVAL_MS) {
