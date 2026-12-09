@@ -25,6 +25,21 @@ static const float KADC = 3.25 / 4095.0;         // volts per ADC count (their m
 static const float SLOPE = 26.306662636298313;   // C per volt
 static const float INTERCEPT = -16.272928896688782;  // C
 
+// Offset correction (heating team, fitted against the thermometer): a quadratic in
+// x = Tlinear - 30, fitted for Tlinear 25-35 C. Their sketch clamps Tlinear to 25-35, which would
+// freeze the reading at 26.1 C below that range and at 38.7 C above it, so the 40 C cutoff could
+// never trip. Here the curve is used inside 25-35 C and continued in a straight line (same slope as
+// the curve's end) outside it, so the reading keeps moving.
+static const float CORR_A = 0.020473, CORR_B = 1.258587, CORR_C = 31.896852;
+static const float CORR_MIN = 25.0, CORR_MAX = 35.0;
+
+static float correctTemperature(float tl) {
+  float x = constrain(tl, CORR_MIN, CORR_MAX) - 30.0;
+  float t = CORR_A * x * x + CORR_B * x + CORR_C;
+  float slope = 2 * CORR_A * x + CORR_B;          // the curve's slope at the clamped point
+  return t + slope * (tl - constrain(tl, CORR_MIN, CORR_MAX));  // 0 inside 25-35 C
+}
+
 // Filtering
 static const int NUM_SAMPLES = 64;
 static const unsigned long SAMPLE_GAP_US = 200;
@@ -56,7 +71,8 @@ static const uint8_t HEATER_CHANNEL = 2;   // older board package only; Stirring
 
 static const unsigned long CONTROL_INTERVAL_MS = 100;
 
-static float T = NAN;          // latest temperature, NAN on a fault
+static float T = NAN;          // latest temperature (after the offset correction), NAN on a fault
+static float tLinear = NAN;    // before the correction, for HEATING_DEBUG
 static float vFiltered = NAN;  // smoothed volts, NAN until the first good reading
 static bool heater = false;
 static uint32_t duty = 0;
@@ -160,7 +176,8 @@ float heatingUpdate(float setpoint) {
     heater = false;
   } else {
     vFiltered = isnan(vFiltered) ? v : ALPHA * v + (1.0 - ALPHA) * vFiltered;
-    T = SLOPE * vFiltered + INTERCEPT;
+    tLinear = SLOPE * vFiltered + INTERCEPT;
+    T = correctTemperature(tLinear);
 
     if (isnan(setpoint) || T > CUTOFF || runaway) {
       heater = false;
@@ -184,7 +201,8 @@ float heatingUpdate(float setpoint) {
     lastPrint = millis();
     Serial.print("[heating] V raw "); Serial.print(v, 4);
     Serial.print("  V smoothed "); Serial.print(vFiltered, 4);
-    Serial.print("  T "); Serial.print(T, 2);
+    Serial.print("  T linear "); Serial.print(tLinear, 2);
+    Serial.print("  T corrected "); Serial.print(T, 2);
     Serial.print("  duty "); Serial.println(duty);
   }
 #endif
