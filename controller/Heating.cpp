@@ -94,6 +94,8 @@ void heatingSetup() {
   lastControlMs = millis();
 }
 
+float heatingHeaterDuty() { return duty / 1023.0; }
+
 // Takes one ADC reading per call, at most one every 200 us, until 64 are in.
 // Returns true once the burst is complete.
 static bool sampleBurst() {

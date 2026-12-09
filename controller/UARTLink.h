@@ -11,7 +11,9 @@
 //   controller -> gateway   ACK:NAME:value      confirms a setpoint was applied
 //   gateway -> controller   SET:NAME:value      new setpoint, e.g. "SET:TEMP:30.00"
 //
-// NAME is one of TEMP / PH / STIR.
+// Readings: TEMP / PH / STIR, plus the actuator outputs averaged over the last report period,
+// in % of full power: HEAT (heater), MOTOR (stirrer), ACID and BASE (pumps, % of time on).
+// Setpoints: TEMP / PH / STIR.
 // ---------------------------------------------------------------------------
 
 // Call once in setup(), after Serial.begin().

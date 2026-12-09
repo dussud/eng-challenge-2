@@ -3,5 +3,6 @@
 
 void stirringSetup();
 float stirringUpdate(float setpoint);
+float stirringMotorDuty();   // motor PWM right now, 0-1 (for logging)
 
 #endif

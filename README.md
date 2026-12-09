@@ -75,6 +75,22 @@ It installs the Dashboard 2.0 plugin into `nodered/` if it is missing, copies th
 The flow's simulator nodes are disabled. Enable them only to try the dashboard without the boards; they publish fake readings to the same topics. The sliders are limited to what the controller accepts: 25–35 °C, pH 3–7, 0–1000 RPM.
 
 The broker keeps the last setpoint for each value (retained messages), so the boards pick up the dashboard's setpoints as soon as they connect, including after a power cycle.
+### Recording data for anomaly detection
+
+The dashboard's **Data recording** panel writes one JSON object per line to `data/<name>.jsonl` on the laptop, every 2 s while the **Record** switch is on. Each line has the same layout as the course simulator's summary messages, so `anomaly-detection/tools/analyse.py` reads it without changes:
+
+```json
+{"ts":"2026-12-09T15:09:12.914Z","temperature_C":{"mean":29.5},"pH":{"mean":5.2},"rpm":{"mean":640},
+ "setpoints":{"temperature_C":30,"pH":5,"rpm":650},
+ "actuators_avg":{"heater_pwm":62.5,"motor_pwm":41.3,"acid_pwm":0,"base_pwm":0},
+ "faults":{"last_active":[]},"label":"normal","gateway":"online"}
+```
+
+- **Actuators** are the controller's outputs averaged over each 2 s report, in % of full power: heater and motor PWM, and the % of time each pump was on. The controller sends them over the link as `HEAT`, `MOTOR`, `ACID` and `BASE`, and the gateway publishes them as `telemetry/heater_pwm`, `motor_pwm`, `acid_pwm` and `base_pwm`.
+- **Recording name:** the file name without `.jsonl`. Use `nofaults` for a normal run, since `analyse.py` learns its baseline from `nofaults.jsonl`. Left blank, it is `run-<date>-<time>`. Recording again with the same name appends to the file.
+- **Fault label:** type a name while you cause a fault (e.g. `thermistor_out`) and clear it when the fault is removed. It goes into `faults.last_active`, which `analyse.py` uses to score the detector.
+- A reading more than 5 s old is written as `null`, and nothing is written while no readings arrive.
+- `data/` is git-ignored.
 ## Wiring: controller ↔ gateway
 
 Both boards run at 3.3 V, so the wires go straight across (no voltage divider).
@@ -138,6 +154,10 @@ To see what a board is doing, plug in its USB cable and run `.\tools\console.ps1
 | `TEMP` | `temperature` | °C |
 | `PH` | `ph` | pH |
 | `STIR` | `rpm` | RPM |
+| `HEAT` | `heater_pwm` | % of full power, averaged over 2 s (reading only) |
+| `MOTOR` | `motor_pwm` | % of full power, averaged over 2 s (reading only) |
+| `ACID` | `acid_pwm` | % of time the acid pump was on (reading only) |
+| `BASE` | `base_pwm` | % of time the alkali pump was on (reading only) |
 
 ### Behaviour
 

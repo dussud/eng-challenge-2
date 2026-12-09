@@ -76,6 +76,11 @@ Param params[] = {
   {"temperature", "TEMP", NAN, true, NAN, 0},
   {"ph",          "PH",   NAN, true, NAN, 0},
   {"rpm",         "STIR", NAN, true, NAN, 0},
+  // Actuator outputs (readings only, % of full power), for the anomaly-detection recordings
+  {"heater_pwm",  "HEAT",  NAN, true, NAN, 0},
+  {"motor_pwm",   "MOTOR", NAN, true, NAN, 0},
+  {"acid_pwm",    "ACID",  NAN, true, NAN, 0},
+  {"base_pwm",    "BASE",  NAN, true, NAN, 0},
 };
 const size_t PARAM_COUNT = sizeof(params) / sizeof(params[0]);
 

@@ -5,7 +5,7 @@ Start the Node-RED dashboard on this laptop.
   .\tools\dashboard.ps1 -NoBrowser just start Node-RED
 
 Dashboard: http://localhost:1880/dashboard     Editor: http://localhost:1880
-Ctrl+C stops it.
+Ctrl+C stops it. Recordings (dashboard: Data recording) are written to data\<name>.jsonl.
 
 Node-RED connects to the same MQTT broker as the gateway. The broker login is read from
 gateway\arduino_secrets.h, so the two always match; it is written to
@@ -67,4 +67,7 @@ if (-not $NoBrowser) {
         }
     } | Out-Null
 }
+# Recordings from the dashboard's Data recording panel go to data\<name>.jsonl
+$env:BIOREACTOR_DATA_DIR = Join-Path $repo "data"
+Write-Host "Recordings:  $env:BIOREACTOR_DATA_DIR" -ForegroundColor Cyan
 node-red --userDir $userDir --settings (Join-Path $userDir "settings.js")

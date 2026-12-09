@@ -49,6 +49,8 @@ static void pumpsOff() {
   pumpOn = false;
 }
 
+int phPumpState() { return pumpOn ? dosingDir : 0; }
+
 static void startDose() {
   digitalWrite(ACID_PIN, dosingDir > 0 ? HIGH : LOW);   // never both at once
   digitalWrite(ALKALI_PIN, dosingDir < 0 ? HIGH : LOW);

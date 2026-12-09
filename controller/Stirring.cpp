@@ -67,6 +67,8 @@ void stirringSetup() {
 #endif
 }
 
+float stirringMotorDuty() { return Vmotor / 1023.0; }
+
 // Runs the PI controller every 10 ms and returns the measured (smoothed) speed in RPM.
 // Call on every loop(); between control periods it just returns the last value.
 float stirringUpdate(float setpoint) {

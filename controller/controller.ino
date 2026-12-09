@@ -20,6 +20,36 @@ float stirReading = NAN;
 float tempReading = NAN;
 float phReading = NAN;
 
+// Actuator outputs, averaged over each report period and sent with the readings (for the
+// anomaly-detection recordings). Each is a sum of (output x seconds); divided by the period.
+float heatSum = 0, motorSum = 0, acidSum = 0, baseSum = 0, periodSum = 0;
+unsigned long lastAverageUs = 0;
+
+void averageActuators() {
+  unsigned long now = micros();
+  float dt = (now - lastAverageUs) * 1e-6;
+  lastAverageUs = now;
+  periodSum += dt;
+  if (HEATING_ENABLED)  heatSum  += heatingHeaterDuty() * dt;
+  if (STIRRING_ENABLED) motorSum += stirringMotorDuty() * dt;
+  if (PH_ENABLED) {
+    int pump = phPumpState();
+    if (pump > 0) acidSum += dt;
+    if (pump < 0) baseSum += dt;
+  }
+}
+
+void sendActuators() {
+  if (periodSum <= 0) return;
+  if (HEATING_ENABLED)  sendReading("HEAT",  100 * heatSum / periodSum);
+  if (STIRRING_ENABLED) sendReading("MOTOR", 100 * motorSum / periodSum);
+  if (PH_ENABLED) {
+    sendReading("ACID", 100 * acidSum / periodSum);
+    sendReading("BASE", 100 * baseSum / periodSum);
+  }
+  heatSum = motorSum = acidSum = baseSum = periodSum = 0;
+}
+
 // Which part of loop() is running, kept in memory that survives a crash reset, so after a
 // CRASH the board can say where it was. (A crash inside an interrupt shows whichever step
 // the interrupt happened to land in.)
@@ -77,6 +107,7 @@ void setup() {
   Serial.println();
 
   consoleSetup();        // keyboard setpoints over USB (see Console.h)
+  lastAverageUs = micros();  // start the first actuator-average period now
 }
 
 void loop() {
@@ -86,6 +117,7 @@ void loop() {
   loopStep = 3; if (HEATING_ENABLED)  tempReading = heatingUpdate(getSetpoint("TEMP"));
   loopStep = 4; if (PH_ENABLED)       phReading   = phUpdate(getSetpoint("PH"));
 
+  averageActuators();
   loopStep = 5; consoleUpdate(tempReading, phReading, stirReading);
 
   loopStep = 6;
@@ -94,5 +126,6 @@ void loop() {
     if (!isnan(stirReading)) sendReading("STIR", (int)round(stirReading));
     if (!isnan(tempReading)) sendReading("TEMP", tempReading);
     if (!isnan(phReading)) sendReading("PH", phReading);
+    sendActuators();
   }
 }

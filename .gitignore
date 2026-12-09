@@ -7,3 +7,6 @@ nodered/*_cred.json
 nodered/.config.*.json
 nodered/.*.backup
 nodered/lib/
+
+# Recordings from the dashboard (can get large)
+data/

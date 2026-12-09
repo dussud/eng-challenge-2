@@ -800,5 +800,295 @@
       []
     ],
     "d": true
+  },
+  {
+    "id": "grp_recording",
+    "type": "ui-group",
+    "name": "Data recording (anomaly detection)",
+    "page": "ui_page",
+    "width": "12",
+    "height": "1",
+    "order": 4,
+    "showTitle": true,
+    "className": "",
+    "visible": "true",
+    "disabled": "false"
+  },
+  {
+    "id": "c_rec",
+    "type": "comment",
+    "z": "tab_bioreactor",
+    "name": "RECORDER: writes one JSON line every 2 s to data/<name>.jsonl while the dashboard switch is on",
+    "info": "",
+    "x": 330,
+    "y": 760,
+    "wires": []
+  },
+  {
+    "id": "rec_mqtt_in",
+    "type": "mqtt in",
+    "z": "tab_bioreactor",
+    "name": "Everything (for the recorder)",
+    "topic": "bioreactor/team13/#",
+    "qos": "1",
+    "datatype": "auto-detect",
+    "broker": "broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 180,
+    "y": 800,
+    "wires": [
+      [
+        "rec_collect"
+      ]
+    ]
+  },
+  {
+    "id": "rec_collect",
+    "type": "function",
+    "z": "tab_bioreactor",
+    "name": "Keep latest values",
+    "func": "// Keeps the latest value of everything on bioreactor/team13/# for the recorder.\nconst parts = msg.topic.split(\"/\");          // bioreactor/team13/<kind>/<param>\nconst kind = parts[2], param = parts[3];\nconst st = flow.get(\"rec_latest\") || { telemetry: {}, setpoint: {}, status: null };\nif (kind === \"telemetry\" && param) {\n    let v = (msg.payload !== null && typeof msg.payload === \"object\") ? msg.payload.value : msg.payload;\n    v = Number(v);\n    if (Number.isFinite(v)) st.telemetry[param] = { v, t: Date.now() };\n} else if (kind === \"setpoint\" && param) {\n    const v = Number(msg.payload);\n    st.setpoint[param] = Number.isFinite(v) ? v : null;\n} else if (kind === \"status\") {\n    st.status = String(msg.payload);\n}\nflow.set(\"rec_latest\", st);\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 430,
+    "y": 800,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "rec_tick",
+    "type": "inject",
+    "z": "tab_bioreactor",
+    "name": "Every 2 s",
+    "props": [],
+    "repeat": "2",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "x": 170,
+    "y": 860,
+    "wires": [
+      [
+        "rec_build"
+      ]
+    ]
+  },
+  {
+    "id": "rec_build",
+    "type": "function",
+    "z": "tab_bioreactor",
+    "name": "Build record",
+    "func": "// Every 2 s while recording: one JSON line in the same layout as the course simulator\n// (temperature_C / pH / rpm means, setpoints, actuators_avg), so anomaly-detection/tools/analyse.py\n// can read it. Readings older than 5 s are written as null.\nif (!flow.get(\"rec_on\")) return null;\nconst st = flow.get(\"rec_latest\") || { telemetry: {}, setpoint: {}, status: null };\nconst now = Date.now();\nconst fresh = p => { const x = st.telemetry[p]; return x && now - x.t < 5000 ? x.v : null; };\nif ([\"temperature\", \"ph\", \"rpm\"].every(p => fresh(p) === null)) return [null, { payload: \"Recording \" + flow.get(\"rec_file\") + \": waiting for data from the boards\" }];\nconst sp = p => (st.setpoint[p] === undefined ? null : st.setpoint[p]);\nconst label = flow.get(\"rec_label\") || \"\";\nconst record = {\n    ts: new Date(now).toISOString(),\n    temperature_C: { mean: fresh(\"temperature\") },\n    pH: { mean: fresh(\"ph\") },\n    rpm: { mean: fresh(\"rpm\") },\n    setpoints: { temperature_C: sp(\"temperature\"), pH: sp(\"ph\"), rpm: sp(\"rpm\") },\n    actuators_avg: {            // % of full power (pumps: % of time on), averaged over 2 s\n        heater_pwm: fresh(\"heater_pwm\"), motor_pwm: fresh(\"motor_pwm\"),\n        acid_pwm: fresh(\"acid_pwm\"), base_pwm: fresh(\"base_pwm\")\n    },\n    faults: { last_active: label ? [label] : [] },\n    label: label || \"normal\",\n    gateway: st.status\n};\nconst n = (flow.get(\"rec_count\") || 0) + 1;\nflow.set(\"rec_count\", n);\nreturn [\n    { filename: flow.get(\"rec_path\"), payload: JSON.stringify(record) },\n    { payload: \"Recording \" + flow.get(\"rec_file\") + \": \" + n + \" rows\" + (label ? \" (label: \" + label + \")\" : \"\") }\n];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 860,
+    "wires": [
+      [
+        "rec_file"
+      ],
+      [
+        "rec_status"
+      ]
+    ]
+  },
+  {
+    "id": "rec_file",
+    "type": "file",
+    "z": "tab_bioreactor",
+    "name": "Append to data/<name>.jsonl",
+    "filename": "filename",
+    "filenameType": "msg",
+    "appendNewline": true,
+    "createDir": true,
+    "overwriteFile": "false",
+    "encoding": "none",
+    "x": 650,
+    "y": 840,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "rec_switch",
+    "type": "ui-switch",
+    "z": "tab_bioreactor",
+    "name": "Record switch",
+    "label": "Record",
+    "group": "grp_recording",
+    "order": 3,
+    "width": "4",
+    "height": "1",
+    "passthru": false,
+    "decouple": false,
+    "topic": "record",
+    "topicType": "str",
+    "style": "",
+    "className": "",
+    "layout": "row-spread",
+    "clickableArea": "switch",
+    "onvalue": true,
+    "onvalueType": "bool",
+    "onicon": "",
+    "oncolor": "",
+    "offvalue": false,
+    "offvalueType": "bool",
+    "officon": "",
+    "offcolor": "",
+    "x": 170,
+    "y": 920,
+    "wires": [
+      [
+        "rec_controls"
+      ]
+    ]
+  },
+  {
+    "id": "rec_name",
+    "type": "ui-text-input",
+    "z": "tab_bioreactor",
+    "group": "grp_recording",
+    "name": "Recording name",
+    "label": "Recording name (e.g. nofaults)",
+    "order": 1,
+    "width": "4",
+    "height": "1",
+    "topic": "name",
+    "topicType": "str",
+    "mode": "text",
+    "tooltip": "File name in data/, without .jsonl. Blank = run-<date>-<time>",
+    "delay": 300,
+    "passthru": true,
+    "sendOnDelay": false,
+    "sendOnBlur": true,
+    "sendOnEnter": true,
+    "className": "",
+    "clearable": false,
+    "sendOnClear": false,
+    "icon": "",
+    "iconPosition": "left",
+    "iconInnerPosition": "inside",
+    "x": 170,
+    "y": 960,
+    "wires": [
+      [
+        "rec_controls"
+      ]
+    ]
+  },
+  {
+    "id": "rec_label",
+    "type": "ui-text-input",
+    "z": "tab_bioreactor",
+    "group": "grp_recording",
+    "name": "Fault label",
+    "label": "Fault being tested (blank = normal)",
+    "order": 2,
+    "width": "4",
+    "height": "1",
+    "topic": "label",
+    "topicType": "str",
+    "mode": "text",
+    "tooltip": "Type a name while you cause a fault, clear it when the fault is removed",
+    "delay": 300,
+    "passthru": true,
+    "sendOnDelay": false,
+    "sendOnBlur": true,
+    "sendOnEnter": true,
+    "className": "",
+    "clearable": true,
+    "sendOnClear": true,
+    "icon": "",
+    "iconPosition": "left",
+    "iconInnerPosition": "inside",
+    "x": 170,
+    "y": 1000,
+    "wires": [
+      [
+        "rec_controls"
+      ]
+    ]
+  },
+  {
+    "id": "rec_controls",
+    "type": "function",
+    "z": "tab_bioreactor",
+    "name": "Recording controls",
+    "func": "// Record switch, recording name and fault label from the dashboard.\nconst dir = (env.get(\"BIOREACTOR_DATA_DIR\") || \"recordings\").replace(/\\\\/g, \"/\");\nif (msg.topic === \"name\") {\n    flow.set(\"rec_name\", String(msg.payload || \"\").trim());\n    if (flow.get(\"rec_on\")) return { payload: \"Stop and start recording to use the new name\" };\n    return null;\n}\nif (msg.topic === \"label\") {\n    flow.set(\"rec_label\", String(msg.payload || \"\").trim());\n    return null;\n}\nif (msg.topic === \"record\") {\n    if (msg.payload === true) {\n        let name = (flow.get(\"rec_name\") || \"\").replace(/[^A-Za-z0-9_-]/g, \"_\");\n        if (!name) name = \"run-\" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, \"-\");\n        flow.set(\"rec_file\", name + \".jsonl\");\n        flow.set(\"rec_path\", dir + \"/\" + name + \".jsonl\");\n        flow.set(\"rec_count\", 0);\n        flow.set(\"rec_on\", true);\n        return { payload: \"Recording to \" + dir + \"/\" + name + \".jsonl (appends if it exists)\" };\n    }\n    flow.set(\"rec_on\", false);\n    const n = flow.get(\"rec_count\") || 0;\n    return { payload: flow.get(\"rec_file\") ? \"Stopped. \" + n + \" rows in \" + flow.get(\"rec_file\") : \"Not recording\" };\n}\nreturn null;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 960,
+    "wires": [
+      [
+        "rec_status"
+      ]
+    ]
+  },
+  {
+    "id": "rec_status_init",
+    "type": "inject",
+    "z": "tab_bioreactor",
+    "name": "Not recording",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "0.5",
+    "topic": "",
+    "payload": "Not recording",
+    "payloadType": "str",
+    "x": 420,
+    "y": 1020,
+    "wires": [
+      [
+        "rec_status"
+      ]
+    ]
+  },
+  {
+    "id": "rec_status",
+    "type": "ui-text",
+    "z": "tab_bioreactor",
+    "group": "grp_recording",
+    "order": 4,
+    "width": "12",
+    "height": "1",
+    "name": "Recording status",
+    "label": "Status",
+    "format": "{{msg.payload}}",
+    "layout": "row-left",
+    "style": false,
+    "font": "",
+    "fontSize": 16,
+    "color": "#333333",
+    "wrapText": true,
+    "className": "",
+    "value": "payload",
+    "valueType": "msg",
+    "x": 680,
+    "y": 960,
+    "wires": []
   }
 ]
