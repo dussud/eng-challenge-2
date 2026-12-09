@@ -22,8 +22,8 @@ static const float SET_MIN = 3.0, SET_MAX = 7.0;
 // Control 
 static const float START_BAND = 0.2;          // start dosing when further than this from the setpoint
 static const float STOP_BAND = 0.1;           // stop dosing when this close to the setpoint
-static const unsigned long PULSE_MS = 1000;   // pump on-time per dose
-static const unsigned long WAIT_MS = 15000;   // pause after each dose (mixing + probe response)
+static const unsigned long PULSE_MS = 300;    // pump on-time per dose (1 s moved the pH 1-2.5 units: far too much)
+static const unsigned long WAIT_MS = 30000;   // pause after each dose: a dose takes 10-25 s to show on the probe
 static const unsigned long PUMP_TEST_MS = 3000; // manual circuit test (console keys 1 / 2)
 static const int MAX_PULSES = 10;             // doses in a row that must make progress...
 static const float MIN_PROGRESS = 0.05;       
