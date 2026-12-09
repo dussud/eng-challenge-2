@@ -46,6 +46,7 @@ This compiles `controller/`, uploads it to the Nano ESP32 it finds over USB, and
 | `q` / `a` | temperature setpoint +0.5 / −0.5 °C |
 | `p` / `r` / `t` | type an exact pH / RPM / temperature (`0` RPM stops the motor) |
 | `x` | stop everything |
+| `1` / `2` | circuit test: run pump 1 (alkali, D5) / pump 2 (acid, D6) for 3 s, whatever the pH reading |
 | Esc | quit the console (the board keeps its setpoints) |
 
 The bottom line shows the setpoints and readings, updated every second. If the board restarts (or the cable is pulled), the console waits and reconnects by itself, and the board prints why it restarted, e.g. `Reset reason: BROWNOUT`. A restart clears every setpoint. To reconnect later without flashing, run `.\tools\console.ps1`. Both scripts take `-Port COM5` when more than one board is plugged in, and `flash.ps1 -Sketch gateway` flashes another sketch folder.

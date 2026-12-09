@@ -24,6 +24,7 @@ static const float START_BAND = 0.2;          // start dosing when further than 
 static const float STOP_BAND = 0.1;           // stop dosing when this close to the setpoint
 static const unsigned long PULSE_MS = 1000;   // pump on-time per dose
 static const unsigned long WAIT_MS = 15000;   // pause after each dose (mixing + probe response)
+static const unsigned long PUMP_TEST_MS = 3000; // manual circuit test (console keys 1 / 2)
 static const int MAX_PULSES = 10;             // doses in a row that must make progress...
 static const float MIN_PROGRESS = 0.05;       
 
@@ -42,14 +43,33 @@ static bool pumpOn = false, dosedBefore = false;
 static unsigned long lastSample = 0, doseStart = 0, lastPrint = 0;
 static int pulseCount = 0;
 static float checkDist = 0, lastSetpoint = NAN;
+static unsigned long pulseMs = PULSE_MS;     // length of the current pump run
+static int testDir = 0;                     // +1 / -1 while a manual pump test runs
+static bool setupDone = false;
+static int faultShown = -1;                 // last fault / stuck state printed
+static bool stuckShown = false;
+static bool haveReading = false;          // first 2 s average done
 
 static void pumpsOff() {
   digitalWrite(ACID_PIN, LOW);
   digitalWrite(ALKALI_PIN, LOW);
   pumpOn = false;
+  testDir = 0;
 }
 
-int phPumpState() { return pumpOn ? dosingDir : 0; }
+int phPumpState() { return pumpOn ? (testDir ? testDir : dosingDir) : 0; }
+
+bool phTestPump(int pumpNumber) {
+  if (!setupDone || (pumpNumber != 1 && pumpNumber != 2)) return false;
+  testDir = (pumpNumber == 2) ? +1 : -1;      // pump 2 = acid, pump 1 = alkali
+  digitalWrite(ACID_PIN, testDir > 0 ? HIGH : LOW);
+  digitalWrite(ALKALI_PIN, testDir < 0 ? HIGH : LOW);
+  pumpOn = true;
+  dosedBefore = true;                         // normal dosing waits PULSE_MS + WAIT_MS after this
+  doseStart = millis();
+  pulseMs = PUMP_TEST_MS;
+  return true;
+}
 
 static void startDose() {
   digitalWrite(ACID_PIN, dosingDir > 0 ? HIGH : LOW);   // never both at once
@@ -57,6 +77,7 @@ static void startDose() {
   pumpOn = true;
   dosedBefore = true;
   doseStart = millis();
+  pulseMs = PULSE_MS;
   pulseCount++;
 }
 
@@ -81,6 +102,7 @@ static void readSensor() {
   volts = mv / 1000.0;
   pH = PH_SLOPE * volts + PH_OFFSET;
   fault = (mv < MV_MIN || mv > MV_MAX || pH < PH_MIN_VALID || pH > PH_MAX_VALID);
+  haveReading = true;
 }
 
 // Decides whether to give another dose. Called once the pump is off and the wait is over.
@@ -114,6 +136,7 @@ void phSetup() {
   pinMode(ACID_PIN, OUTPUT);
   pinMode(ALKALI_PIN, OUTPUT);
   pumpsOff();
+  setupDone = true;
 }
 
 // Call on every loop(). Returns the latest pH, or NAN if the sensor reading is bad.
@@ -121,7 +144,7 @@ float phUpdate(float setpoint) {
   unsigned long now = millis();
 
   // End the dose on time (checked on every call so the pulse length is accurate)
-  if (pumpOn && now - doseStart >= PULSE_MS) pumpsOff();
+  if (pumpOn && now - doseStart >= pulseMs) pumpsOff();
 
   if (now - lastSample >= SAMPLE_MS) {
     lastSample = now;
@@ -130,7 +153,21 @@ float phUpdate(float setpoint) {
     // A new setpoint from the dashboard clears the stuck alarm
     if (!isnan(setpoint) && setpoint != lastSetpoint) { stuck = false; lastSetpoint = setpoint; }
 
-    if (!PUMPS_ENABLED || isnan(setpoint) || fault || stuck) {
+    // Say when dosing stops for a reason the operator can't otherwise see (printed whatever DEBUG is)
+    if (haveReading && (int)fault != faultShown) {
+      faultShown = fault;
+      Serial.println(fault ? "pH: probe reading out of range (unplugged? not 0-3.2 V?), pumps off"
+                           : "pH: probe reading OK");
+    }
+    if (stuck != stuckShown) {
+      stuckShown = stuck;
+      if (stuck) Serial.println("pH STUCK: 10 doses without the pH moving towards the setpoint, pumps off. "
+                                "Check the pump, tubing and reagent, then send a new setpoint.");
+    }
+
+    if (testDir) {
+      // manual pump test running: leave the pumps alone until it ends
+    } else if (!PUMPS_ENABLED || isnan(setpoint) || fault || stuck) {
       pumpsOff();
       dosingDir = 0;
     } else if (!pumpOn && (!dosedBefore || now - doseStart >= PULSE_MS + WAIT_MS)) {  // pump off, wait over

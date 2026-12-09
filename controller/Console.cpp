@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include "Console.h"
 #include "UARTLink.h"
+#include "PH.h"
 
 static const unsigned long STATUS_INTERVAL_MS = 1000;
 
@@ -45,6 +46,7 @@ static void printStatus() {
 
 static void printHelp() {
   Serial.println("keys: q/a temp +-0.5 C | w/s pH +-0.1 | e/d rpm +-50 | x stop all | ? help");
+  Serial.println("pump test: 1 = run pump 1 (alkali, D5) for 3 s, 2 = run pump 2 (acid, D6) for 3 s");
   Serial.println("exact value: type  temp 32  /  ph 5.5  /  rpm 800  then Enter");
   Serial.println("'--' = no setpoint yet (that subsystem stays off) or no reading");
 }
@@ -68,6 +70,16 @@ static bool hotkey(char c) {
     for (uint8_t i = 0; i < KNOB_COUNT; i++) setSetpoint(knobs[i].name, NAN);
     Serial.println("STOP: all setpoints cleared");
     printStatus();
+    return true;
+  }
+  if (c == '1' || c == '2') {
+    int n = c - '0';
+    if (phTestPump(n)) {
+      Serial.print("PUMP TEST: pump "); Serial.print(n);
+      Serial.println(n == 1 ? " (alkali, D5) on for 3 s" : " (acid, D6) on for 3 s");
+    } else {
+      Serial.println("PUMP TEST: pH is switched off (PH_ENABLED)");
+    }
     return true;
   }
   if (c == '?') {

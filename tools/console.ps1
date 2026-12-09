@@ -6,6 +6,7 @@ Live setpoint console for the controller over USB. Keys act straight away, no En
   q / a           temperature setpoint +0.5 / -0.5 C  (only does something if heating is enabled)
   p  r  t         type an exact pH / RPM / temperature, then Enter (rpm 0 = stop)
   x               stop everything (clears every setpoint)
+  1 / 2           pump test: run pump 1 (alkali, D5) / pump 2 (acid, D6) for 3 s
   Esc             quit (the board keeps running with its current setpoints)
 
   .\tools\console.ps1              board found automatically
@@ -35,7 +36,7 @@ $keys = @{
     [ConsoleKey]::RightArrow = "e"
     [ConsoleKey]::LeftArrow  = "d"
 }
-$passThrough = "wsedqax?"
+$passThrough = "wsedqax?12"
 $prompts = @{
     "p" = @("ph",   "pH setpoint (3-7)")
     "r" = @("rpm",  "Stirring RPM (300-1000, 0 = stop)")
@@ -104,7 +105,7 @@ function Connect-Board {
 Write-Host "Opening $Port... (Esc to quit)" -ForegroundColor Cyan
 $serial = Connect-Board
 if (-not $serial) { return }
-Write-Host "Connected to $Port.  Up/Down pH  |  Right/Left RPM  |  q/a temp  |  p r t exact value  |  x stop all  |  Esc quit" -ForegroundColor Cyan
+Write-Host "Connected to $Port.  Up/Down pH  |  Right/Left RPM  |  q/a temp  |  p r t exact value  |  1/2 pump test  |  x stop all  |  Esc quit" -ForegroundColor Cyan
 
 $buffer = ""
 $lastData = Get-Date
