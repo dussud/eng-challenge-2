@@ -5,8 +5,8 @@ All the code for the bioreactor lives here:
 ```
 eng-challenge-2/
 ├── controller/         Arduino Nano ESP32 #1: runs the subsystems (stirring, heating, pH)
-├── gateway/            Gateway board (LilyGO ESP32 for now, later Nano ESP32 #2): bridges the controller to MQTT over Wi-Fi
-├── nodered/            Node-RED dashboard flow (setpoints + live readings)
+├── gateway/            Arduino Nano ESP32 #2: bridges the controller to the MQTT broker over Wi-Fi
+├── nodered/            Node-RED user directory: dashboard flow (setpoints + live readings) and settings
 └── tests/              Standalone test sketches (e.g. stirring PI controller on its own)
 ```
 
@@ -16,7 +16,7 @@ eng-challenge-2/
                     └──── setpoints ────┴────────────── setpoints ◄───────────┘
 ```
 
-The controller is an Arduino Nano ESP32. The gateway is a LilyGO ESP32 board for now, because the second Nano is on the temperature test rig; `GATEWAY_IS_LILYGO` at the top of `gateway/gateway.ino` switches it back to a Nano. The controller does all the control and has no Wi-Fi code; the gateway only translates between the UART link and MQTT.
+Both boards are Arduino Nano ESP32s. The controller does all the control and has no Wi-Fi code; the gateway only translates between the UART link and MQTT. (The gateway can also run on a LilyGO T-Display: set `GATEWAY_IS_LILYGO` to 1 in `gateway/gateway.ino` and wire the link to its GPIO 12/13.)
 
 ## Getting started
 
@@ -25,9 +25,9 @@ Each sketch folder must keep the same name as its `.ino` (Arduino IDE).
 | Sketch | Board (Arduino IDE) | Libraries |
 |---|---|---|
 | `controller/controller.ino` | Arduino Nano ESP32 | none |
-| `gateway/gateway.ino` | your LilyGO model (needs the Espressif "esp32" board package), or Arduino Nano ESP32 | PicoMQTT |
+| `gateway/gateway.ino` | Arduino Nano ESP32 | PicoMQTT |
 
-The controller uses the Arduino Nano ESP32 board package with the default **"Pin numbering: By Arduino pin"** setting, so always write its pins as `D2`, `A0`, etc. The LilyGO uses plain GPIO numbers (`12`, `13`).
+Both use the Arduino Nano ESP32 board package with the default **"Pin numbering: By Arduino pin"** setting, so always write pins as `D2`, `A0`, etc.
 
 ### Flashing and changing setpoints from PowerShell
 
@@ -56,37 +56,69 @@ All controller pins are in `controller/Pins.h`. Switch subsystems on or off with
 
 Wi-Fi and MQTT credentials go in `gateway/arduino_secrets.h`. Copy the `gateway/arduino_secrets.example.h` file, fill in your credentials and rename it. (don't commit it pls)
 
-### Gateway on the LilyGO T-Display v1.1
+### Node-RED dashboard
 
-The T-Display v1.1 is a plain ESP32 (not an S3), so it needs Espressif's board package, installed once: in the Arduino IDE, add `https://espressif.github.io/arduino-esp32/package_esp32_index.json` under File → Preferences → Additional boards manager URLs, then install **esp32 by Espressif Systems** from the Boards Manager. Then, with `gateway/arduino_secrets.h` filled in:
+`nodered/` is the Node-RED user directory, so the flow runs straight from the repo. Once per laptop:
 
 ```powershell
-.\tools\flash.ps1 -Sketch gateway -Monitor
+npm install -g node-red
 ```
 
-`flash.ps1` builds it as "ESP32 Dev Module" and picks the serial port that isn't the Nano. `-Monitor` shows the gateway's USB output afterwards (Esc to quit).
+Then, from the repo folder:
 
-- **Use a data USB-C cable.** If no new COM port appears when you plug the LilyGO in, the cable is charge-only. If Device Manager shows it with a warning sign, install the WCH CH9102 driver.
-- **GPIO 12 is a boot pin on this chip.** If it is high when the LilyGO starts or is reset, the ESP32 sets its flash to the wrong voltage and doesn't boot. The controller's TX (D1) sits high whenever the Nano is on, so with the link wired to GPIO 12 the LilyGO can fail to start or to accept an upload. If that happens, move that wire to GPIO 27 and set `LINK_RX_PIN = 27` in `gateway/gateway.ino`, or unplug it while the LilyGO starts.
-### Node-RED
+```powershell
+.\tools\dashboard.ps1
+```
 
-Import `nodered/bioreactor-flow.json` (Menu → Import), set the MQTT broker node to `mqtt.dussud.org`, and deploy. It needs `@flowfuse/node-red-dashboard` (Dashboard 2.0). The topics are under `bioreactor/team13/` and must match `TOPIC_BASE` in `gateway/gateway.ino`.
+It installs the Dashboard 2.0 plugin into `nodered/` if it is missing, copies the MQTT login from `gateway/arduino_secrets.h` (so the dashboard and the gateway always use the same broker and login), starts Node-RED and opens http://localhost:1880/dashboard. The editor is at http://localhost:1880. Deploying from the editor saves to `nodered/bioreactor-flow.json`, so commit that file after changing the flow.
 
+The flow's simulator nodes are disabled. Enable them only to try the dashboard without the boards; they publish fake readings to the same topics. The sliders are limited to what the controller accepts: 25–35 °C, pH 3–7, 0–1000 RPM.
+
+The broker keeps the last setpoint for each value (retained messages), so the boards pick up the dashboard's setpoints as soon as they connect, including after a power cycle.
 ## Wiring: controller ↔ gateway
 
 Both boards run at 3.3 V, so the wires go straight across (no voltage divider).
 
-| Controller (Nano ESP32) | Gateway: LilyGO (now) | Gateway: Nano ESP32 (later) |
+| Controller | Gateway | Notes |
 |---|---|---|
-| D1 (TX) | GPIO 12 (RX) | D0 (RX) |
-| D0 (RX) | GPIO 13 (TX) | D1 (TX) |
-| GND | GND | GND |
+| D1 (TX) | D0 (RX) | Direct |
+| D0 (RX) | D1 (TX) | Direct |
+| GND | GND | Required |
 
-On the controller, D0/D1 are the hardware UART (`Serial0`). The LilyGO uses UART1 (`Serial1`) on GPIO 12/13, because its UART0 is the USB/boot port. USB is separate on both, so the Serial Monitor still works while the link is connected.
+D0/D1 are the hardware UART (`Serial0`). USB is separate on the ESP32 (`Serial`), so the Serial Monitor still works on both boards while the link is connected.
+
+## Demo day: running from VIN without USB
+
+Flash both boards once over USB. After that they need no laptop connection: power them on and the gateway joins Wi-Fi, connects to the broker and starts passing readings and setpoints. The laptop only runs the dashboard.
+
+**1. Flash** (plug in one board at a time, or add `-Port COMx` to choose):
+
+```powershell
+.\tools\flash.ps1
+```
+
+```powershell
+.\tools\flash.ps1 -Sketch gateway
+```
+
+**2. Power.** The Nano ESP32 takes **6–21 V on VIN** (its own regulator makes the 3.3 V). With no USB cable, the board's **VBUS/5V pin is dead**: it only carries 5 V from USB. So anything on the 5 V rail (stirring motor, Hall sensor, pH board) needs its own 5 V regulator fed from the battery. Join every ground: battery, both Nanos, the 5 V, 6 V and 12 V supplies.
+
+**3. Start.** Run `.\tools\dashboard.ps1` on the laptop, then switch on the battery. The gateway's RGB LED shows where it has got to:
+
+| Gateway LED | Meaning |
+|---|---|
+| Red, blinking | Connecting to Wi-Fi |
+| Blue | Wi-Fi OK, connecting to the MQTT broker |
+| Green, blinking | Broker OK, but nothing from the controller for 5 s: check D0/D1/GND and that the controller has power |
+| Green | Everything working; the dashboard shows "online" and live readings |
+
+As soon as the gateway reaches the broker, the controller gets the last setpoints saved there, so the heater, pumps and motor may start straight away. Set the sliders to safe values before switching on.
+
+To see what a board is doing, plug in its USB cable and run `.\tools\console.ps1 -Port COMx -ShowLink`.
 
 ## UART protocol
 
-- **Physical:** controller `Serial0` (RX D0, TX D1) ↔ gateway UART (LilyGO `Serial1` on RX 12 / TX 13, or Nano `Serial0` on RX D0 / TX D1), crossed, 9600 baud, 8N1.
+- **Physical:** controller `Serial0` (RX D0, TX D1) ↔ gateway `Serial0` (RX D0, TX D1), crossed, 9600 baud, 8N1.
 - **Framing:** plain ASCII, one message per line, ending in `\n` (`\r` is ignored). Lines longer than 63 characters are truncated.
 - **Values:** decimal numbers, sent with 2 decimal places (`23.50`). Integers are also accepted (`STIR:500`).
 
