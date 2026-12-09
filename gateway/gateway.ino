@@ -26,8 +26,7 @@ PicoMQTT::Client mqtt(
 );
 
 // ---------------------------------------------------------------------------
-// UART link to the controller (Nano ESP32) on D0 (RX) / D1 (TX), 9600 baud.
-// One message per line:
+// UART link to the controller (Nano ESP32), 9600 baud. One message per line:
 //
 //   controller -> gateway   NAME:value          reading, e.g. "TEMP:23.50"
 //   controller -> gateway   READY               controller booted, resend all setpoints
@@ -37,6 +36,20 @@ PicoMQTT::Client mqtt(
 // The link uses short names (TEMP/PH/STIR), MQTT uses temperature/ph/rpm.
 // ---------------------------------------------------------------------------
 const long LINK_BAUD = 9600;
+
+// Link pins, picked from the board selected in the Arduino IDE (Tools > Board).
+// RX goes to the controller's D1 (TX), TX to the controller's D0 (RX), plus GND.
+#if defined(ARDUINO_NANO_ESP32)
+// Nano ESP32: hardware UART on D0 (RX) / D1 (TX). USB is separate (Serial).
+HardwareSerial &linkSerial = Serial0;
+const int LINK_RX_PIN = -1, LINK_TX_PIN = -1;   // -1 = Serial0's default pins, D0 / D1
+#else
+// LilyGo / other classic ESP32 ("ESP32 Dev Module"): Serial0 IS the USB port,
+// so the link uses Serial1 on GPIO 12 (RX) / 13 (TX).
+// GPIO 12 is a boot pin: unplug its wire while uploading or the flash fails.
+HardwareSerial &linkSerial = Serial1;
+const int LINK_RX_PIN = 12, LINK_TX_PIN = 13;
+#endif
 const unsigned long READING_MAX_AGE_MS = 10000;   // don't publish older readings
 const unsigned long SETPOINT_RETRY_MS  = 3000;    // resend un-ACKed setpoints
 
@@ -71,7 +84,7 @@ Param *findByLink(const char *name) {
 
 void sendSetpointToController(Param &p) {
   if (isnan(p.target)) return;
-  Serial0.printf("SET:%s:%.2f\n", p.linkName, p.target);
+  linkSerial.printf("SET:%s:%.2f\n", p.linkName, p.target);
   Serial.printf("[to controller] SET:%s:%.2f\n", p.linkName, p.target);
 }
 
@@ -113,13 +126,13 @@ void handleLinkLine(char *line) {
   }
 }
 
-// Non-blocking line reader for Serial0
+// Non-blocking line reader for the link
 void checkLink() {
   static char buffer[64];
   static size_t len = 0;
 
-  while (Serial0.available()) {
-    char c = Serial0.read();
+  while (linkSerial.available()) {
+    char c = linkSerial.read();
     if (c == '\r') continue;
     if (c == '\n') {
       buffer[len] = '\0';
@@ -243,7 +256,7 @@ void setupMqtt() {
 
 void setup() {
   Serial.begin(115200);       // USB, for the Serial Monitor
-  Serial0.begin(LINK_BAUD);   // hardware UART to the controller on D0 (RX) / D1 (TX)
+  linkSerial.begin(LINK_BAUD, SERIAL_8N1, LINK_RX_PIN, LINK_TX_PIN);   // UART to the controller
   delay(1000);
 
   connectWiFi();

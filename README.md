@@ -25,9 +25,9 @@ Each sketch folder must keep the same name as its `.ino` (Arduino IDE).
 | Sketch | Board (Arduino IDE) | Libraries |
 |---|---|---|
 | `controller/controller.ino` | Arduino Nano ESP32 | none |
-| `gateway/gateway.ino` | Arduino Nano ESP32 | PicoMQTT |
+| `gateway/gateway.ino` | Arduino Nano ESP32, or **ESP32 Dev Module** for the LilyGo | PicoMQTT |
 
-Both use the Arduino Nano ESP32 board package with the default **"Pin numbering: By Arduino pin"** setting, so always write pins as `D2`, `A0`, etc.
+On the Nano ESP32, keep the default **"Pin numbering: By Arduino pin"** setting, so always write pins as `D2`, `A0`, etc. The gateway picks its link pins from the board selected in the IDE (see below), so the same sketch works on both.
 
 ### Secrets (gateway only)
 
@@ -39,19 +39,21 @@ Import `nodered/bioreactor-flow.json` (Menu → Import), set the MQTT broker nod
 
 ## Wiring: controller ↔ gateway
 
-Both boards run at 3.3 V, so the wires go straight across (no voltage divider).
+All boards run at 3.3 V, so the wires go straight across (no voltage divider). The controller is always a Nano ESP32 on D0/D1 (`Serial0`). The gateway's pins depend on its board:
 
-| Controller | Gateway | Notes |
+| Controller (Nano) | Gateway: Nano ESP32 | Gateway: LilyGo (classic ESP32) |
 |---|---|---|
-| D1 (TX) | D0 (RX) | Direct |
-| D0 (RX) | D1 (TX) | Direct |
-| GND | GND | Required |
+| D1 (TX) | D0 (RX) | GPIO 12 (RX) |
+| D0 (RX) | D1 (TX) | GPIO 13 (TX) |
+| GND | GND | GND |
 
-D0/D1 are the hardware UART (`Serial0`). USB is separate on the ESP32 (`Serial`), so the Serial Monitor still works on both boards while the link is connected.
+- **Nano ESP32:** D0/D1 are the hardware UART (`Serial0`), and USB is separate (`Serial`), so the Serial Monitor still works while the link is connected.
+- **LilyGo:** on a classic ESP32, `Serial0` *is* the USB port, so the link uses `Serial1` on GPIO 12/13 instead.
+- **GPIO 12 is a boot pin on the LilyGo.** If it's held high at reset (the controller's TX idles high), the ESP32 can't reach its flash and uploads fail with "Failed to communicate with the flash chip". Unplug the GPIO 12 wire while uploading or resetting the gateway.
 
 ## UART protocol
 
-- **Physical:** controller `Serial0` (RX D0, TX D1) ↔ gateway `Serial0` (RX D0, TX D1), crossed, 9600 baud, 8N1.
+- **Physical:** controller `Serial0` (RX D0, TX D1) ↔ gateway UART (Nano: `Serial0` on D0/D1; LilyGo: `Serial1` on GPIO 12/13), crossed, 9600 baud, 8N1.
 - **Framing:** plain ASCII, one message per line, ending in `\n` (`\r` is ignored). Lines longer than 63 characters are truncated.
 - **Values:** decimal numbers, sent with 2 decimal places (`23.50`). Integers are also accepted (`STIR:500`).
 
